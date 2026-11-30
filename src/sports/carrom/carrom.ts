@@ -1340,4 +1340,50 @@ export const carrom: SportModule<CarromCfg, CarromEv, CarromState> = {
     };
   },
   // Stryker restore all
+  naturalBreaks: carromNaturalBreaks(),
 };
+
+// ---------------------------------------------------------------------------
+// Per-sport overlay R30 (seazn-club/seazn.club spec 2026-11-29-per-sport-overlay-design.md §12.4) — carrom's natural
+// breaks, always on (R48). Kept below the module (and imported here, beside their one reader) so no line above moves:
+// the recorded Stryker equivalents are keyed by line. Function declarations, so the module literal above can call them
+// while it is built.
+// ---------------------------------------------------------------------------
+import { declareNaturalBreaks, type NaturalBreaks } from "../../sport/natural-breaks.ts";
+
+/**
+ * ICF Laws of Carrom 49 and 56a: a board is banked and the next is broken (`board_end`, minor), while its game stays open.
+ * Laws 56 and 57: a game closes — first to `gameTo`, the leader after `maxBoards` boards, an umpire's adjustment that
+ * settles it, or a drawn game under the `tieBoard: "draw"` house rule — and the match goes on to the next game
+ * (`game_end`, major). A board that closes its game does both; P1 makes it the game's end. Nothing opens when the event
+ * ends the match, or out of play (before the start, an abandon awaiting its replay).
+ */
+function carromNaturalBreaks(): NaturalBreaks<EventEnvelope<CarromEv | CoreEv>, CarromState> {
+  return declareNaturalBreaks(
+    [
+      { kind: "board_end", size: "minor" },
+      { kind: "game_end", size: "major" },
+    ],
+    carromBreaksOpened,
+  );
+}
+
+/** The games closed so far, won or drawn. A closed game never reopens, so the count moves only when an event closes one. */
+function gamesClosed(state: CarromState): number {
+  return state.games.filter((game) => game.winner !== null).length;
+}
+
+/** Every board banked in the match, the open game's included. */
+function boardsBanked(state: CarromState): number {
+  return state.games.reduce((n, game) => n + game.boards.length, 0);
+}
+
+/** Reads the states' declared fields only, never the event's type: a toss, or an adjustment that closes no game, banks
+ *  nothing and opens nothing. */
+function carromBreaksOpened(_ev: EventEnvelope<CarromEv | CoreEv>, before: CarromState, after: CarromState): string[] {
+  if (after.outcome !== null || after.phase !== "live") return [];
+  const opened: string[] = [];
+  if (gamesClosed(after) > gamesClosed(before)) opened.push("game_end");
+  if (boardsBanked(after) > boardsBanked(before)) opened.push("board_end");
+  return opened;
+}

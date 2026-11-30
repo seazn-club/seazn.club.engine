@@ -933,7 +933,7 @@ export interface SportModule<Cfg, Ev, State> extends FoldableModule<Cfg, State> 
    * set's end, a timeout), so the overlay can air a sponsor card in one without a table of sports. `opensAt` is asked of
    * each event the module applies, with the state before and after it (the envelope `apply` took: a kernel-owned event
    * never reaches it). Build one with `declareNaturalBreaks` (sport/natural-breaks.ts), which holds the declared-kinds-only
-   * and major-wins (P1) promises. Absent = the sport has no pause the engine can see (boardgame, carrom, generic).
+   * and major-wins (P1) promises. Absent = the sport has no pause the engine can see (boardgame, generic).
    */
   naturalBreaks?: import("./natural-breaks.ts").NaturalBreaks<EventEnvelope<Ev | CoreEv>, State>;
 
