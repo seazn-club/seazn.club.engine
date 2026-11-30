@@ -1368,7 +1368,8 @@ function carromNaturalBreaks(): NaturalBreaks<EventEnvelope<CarromEv | CoreEv>, 
   );
 }
 
-/** The games closed so far, won or drawn. A closed game never reopens, so the count moves only when an event closes one. */
+/** The games closed so far, won or drawn. No applied event reopens a game (voids are resolved before the fold), and the
+ *  closed games are always a prefix of `games`, so the count moves exactly when an event closes one. */
 function gamesClosed(state: CarromState): number {
   return state.games.filter((game) => game.winner !== null).length;
 }

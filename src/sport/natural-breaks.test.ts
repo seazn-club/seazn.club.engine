@@ -853,18 +853,31 @@ describe("natural breaks: carrom (ICF Laws 49, 56 and 57)", () => {
     expect(polls, `${polls} polls`).toBeGreaterThan(0);
   });
 
-  it("board_end is minor and game_end is major — the same size game_end has in badminton and table tennis", () => {
+  it("board_end is minor and game_end is major — the same size every other declaring sport gives the same kind", () => {
     const nb = breaksOf(carrom);
     expect(nb.kinds.map((k) => k.kind).sort()).toEqual(["board_end", "game_end"]);
     // R30: a board's end is a short pause, a game's end an interval.
     expect(breakSizeOf(nb, "board_end")).toBe("minor");
     expect(breakSizeOf(nb, "game_end")).toBe("major");
-    // One kind, one size across sports: the app keys a break's label and sponsor tier by kind.
-    let compared = 0;
-    for (const key of ["badminton", "tabletennis"]) {
-      expect(breakSizeOf(nb, "game_end"), `carrom game_end against ${key}`).toBe(breakSizeOf(breaksOf(sport(key)), "game_end"));
-      compared++;
+    // One kind, one size across sports: the app keys a break's label and sponsor tier by kind. Swept over every module that
+    // declares naturalBreaks, so a later declarer of either kind at another size reds here.
+    const compared = new Map<string, string[]>(nb.kinds.map((k) => [k.kind, []]));
+    let swept = 0;
+    for (const m of declaring()) {
+      if (m.key === carrom.key) continue;
+      swept++;
+      const other = breaksOf(m);
+      for (const { kind, size } of other.kinds) {
+        const seen = compared.get(kind);
+        if (seen === undefined) continue;
+        expect(size, `${m.key} ${kind} against carrom's`).toBe(breakSizeOf(nb, kind));
+        seen.push(m.key);
+      }
     }
-    expect(compared).toBe(2);
+    const report = JSON.stringify(Object.fromEntries(compared));
+    expect(swept, `declaring modules swept besides carrom: ${report}`).toBe(declaring().length - 1);
+    expect(swept, report).toBeGreaterThan(0);
+    // game_end is shared today (badminton, table tennis); zero compared would make the parity check vacuous.
+    expect(compared.get("game_end")?.length ?? 0, report).toBeGreaterThan(0);
   });
 });
