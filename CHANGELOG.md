@@ -1,5 +1,11 @@
 # @onryde/seazn-engine
 
+## 11.2.0
+
+### Minor Changes
+
+- 9f9b5b2: carrom declares natural breaks: board_end (minor) when a board is banked and its game stays open, game_end (major) when a game closes and the match stays open; nothing opens on the event that ends the match. No fold, state, outcome or summary change (no FOLD_EPOCH raise).
+
 ## 11.1.0
 
 ### Minor Changes
