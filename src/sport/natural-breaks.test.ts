@@ -3,7 +3,9 @@
 //
 // Where the expected values come from (never from the rule under test):
 //   - WHICH modules declare breaks: spec §3.1, verbatim ("cricket, football, hockey, icehockey, tennis, badminton,
-//     tabletennis, volleyball … 3 declare none: boardgame, carrom, generic").
+//     tabletennis, volleyball … 3 declare none: boardgame, carrom, generic"), as amended for carrom by the per-sport
+//     overlay spec (seazn-club/seazn.club docs/superpowers/specs/2026-11-29-per-sport-overlay-design.md R30, §12.4):
+//     carrom declares `board_end` (minor) and `game_end` (major), always on (R48); boardgame and generic stay silent.
 //   - WHICH kinds a module declares, and their sizes: the module's own `naturalBreaks.kinds` (the engine's declaration).
 //   - WHEN a kind opens: each sport's laws, restated per sport below as an oracle over the folded states and the event's
 //     own payload (the Laws of Cricket 17.1 and 11; IFAB Law 7; FIH Rules of Hockey and IIHF Rules on intervals; ITF
@@ -16,6 +18,7 @@ import { EngineError } from "../core/errors.ts";
 import { isCoreEventType, kernelOwnsEvent, resolveVoids, type EventEnvelope } from "../core/events.ts";
 import { mulberry32 } from "../core/rng.ts";
 import type { LineupPair } from "../core/types.ts";
+import { OPPONENT_COINS_MAX, type CarromCfg, type CarromState } from "../sports/carrom/carrom.ts";
 import type { CricketBallEv, CricketCfg, CricketState } from "../sports/cricket/cricket.ts";
 import { PLAY_PHASES, type FootballState } from "../sports/football/football.ts";
 import { builtinModules } from "../sports/index.ts";
@@ -30,12 +33,15 @@ import { resolvePositions } from "./catalog.ts";
 import type { AnySportModule } from "./module.ts";
 import { breakSizeOf, declareNaturalBreaks, type NaturalBreakDecl, type NaturalBreaks } from "./natural-breaks.ts";
 
-/** Spec §3.1: the three modules with no natural pause the engine can see (the scene carousel is their path). */
-const SPEC_SILENT = ["boardgame", "carrom", "generic"] as const;
-/** Spec §3.1: "The MVP makes 8 of the 11 modules declare breaks" — the team sports (S1), then the set-based four (S2). */
+/** Spec §3.1 as amended by the per-sport overlay spec's R30: the two modules with no natural pause the engine can see (the
+ *  scene carousel is their path). Carrom left this list when R30 gave it a board's end and a game's end. */
+const SPEC_SILENT = ["boardgame", "generic"] as const;
+/** Spec §3.1: "The MVP makes 8 of the 11 modules declare breaks" — the team sports (S1), then the set-based four (S2); the
+ *  per-sport overlay spec's R30 adds carrom (a board game, its own group), so nine of the eleven declare. */
 const TEAM_SPORTS = ["cricket", "football", "hockey", "icehockey"] as const;
 const SET_SPORTS = ["tennis", "badminton", "tabletennis", "volleyball"] as const;
-const SPEC_DECLARING = [...TEAM_SPORTS, ...SET_SPORTS] as const;
+const BOARD_SPORTS = ["carrom"] as const;
+const SPEC_DECLARING = [...TEAM_SPORTS, ...SET_SPORTS, ...BOARD_SPORTS] as const;
 
 const SEEDS = 40;
 const MAX_EVENTS = 800;
@@ -236,7 +242,7 @@ describe("natural breaks: the declaration", () => {
 // ---------------------------------------------------------------------------------------------------------------------
 
 describe("natural breaks: the sport registry", () => {
-  it("boardgame, carrom and generic declare no naturalBreaks (the scene carousel is their path)", () => {
+  it("boardgame and generic declare no naturalBreaks (the scene carousel is their path)", () => {
     let silent = 0;
     const visited = forEachSport(({ key, module }) => {
       if (!(SPEC_SILENT as readonly string[]).includes(key)) return;
@@ -245,11 +251,13 @@ describe("natural breaks: the sport registry", () => {
     });
     expect(visited).toBe(builtinModules.length);
     expect(silent).toBe(SPEC_SILENT.length);
+    expect(silent, "R30: two of the eleven stay silent").toBe(2);
   });
 
-  it("exactly the spec's eight declare their breaks: cricket, football, hockey, ice hockey, tennis, badminton, table tennis, volleyball", () => {
+  it("exactly the spec's nine declare their breaks: cricket, football, hockey, ice hockey, tennis, badminton, table tennis, volleyball, carrom", () => {
     expect(declaring().map((m) => m.key).sort()).toEqual([...SPEC_DECLARING].sort());
     expect(declaring().length + SPEC_SILENT.length, "every builtin is on one list or the other").toBe(builtinModules.length);
+    expect(declaring().length, "R30: nine of the eleven declare").toBe(9);
   });
 
   it("every declared kind is reachable by a real event sequence (forEachSport)", () => {
@@ -708,5 +716,168 @@ describe("natural breaks: badminton, table tennis and volleyball (BWF 16.2, ITTF
     expect(kinds("badminton")).not.toContain("timeout");
     expect(kinds("tabletennis")).not.toContain("interval");
     expect(kinds("volleyball")).not.toContain("interval");
+  });
+});
+
+describe("natural breaks: carrom (ICF Laws 49, 56 and 57)", () => {
+  // The per-sport overlay spec's R30 and §12.4 (seazn-club/seazn.club docs/superpowers/specs/2026-11-29-per-sport-overlay-design.md):
+  // a board banked with its game still open opens `board_end` (minor); a game that closes with the match still open opens
+  // `game_end` (major), whether a board, an umpire's adjustment or a drawn game (tieBoard "draw") closed it; nothing opens on
+  // the event that ends the match. One event opens at most the major (P1). Always on: there is no setting (R48).
+  const carrom = sport("carrom");
+  /** Laws 56 and 57: the games the scoresheet has closed, won or drawn, read off the match TALLY `bankGame` keeps (`gamesWon`,
+   *  `gamesDrawn`), not off a game's own `winner`, so the oracle shares no field with the rule under test. */
+  const gamesClosed = (s: CarromState) => s.gamesWon.home + s.gamesWon.away + s.gamesDrawn;
+  const live = (s: CarromState) => s.outcome === null && s.phase === "live";
+  const DEFAULT_CFG = carrom.configSchema.parse({}) as CarromCfg;
+  const lineups = defaultLineupPair(resolvePositions(carrom, DEFAULT_CFG));
+  const HOME = lineups.home.entrantId;
+  const AWAY = lineups.away.entrantId;
+  const board = (winner: string, opponentCoinsLeft: number) => ({ type: "carrom.board.summary", payload: { winner, opponentCoinsLeft, queenTo: null } });
+  const adjust = (entrantId: string, delta: number) => ({ type: "carrom.game.adjust", payload: { entrantId, delta, reason: "foul" } });
+  /** A hand ledger, replayed the way the overlay replays one (`replay` above). */
+  const handSteps = (cfg: CarromCfg, label: string, events: readonly { type: string; payload: unknown }[]): Step[] => {
+    const envelopes = [{ type: "core.start", payload: {} }, ...events].map((e, i) => makeEnvelope(i, e));
+    const steps = replay({ m: carrom, label, cfg, lineups, events: envelopes });
+    expect(steps.length, `${label}: every event replayed`).toBe(envelopes.length);
+    return steps;
+  };
+  /** Boards won by home, each worth at most every coin the opponent can hold (Law 53(a)), that bank exactly `points` and leave the
+   *  game open. From the cfg's own values, never a typed 25. */
+  const homeBoardsTo = (cfg: CarromCfg, points: number) => {
+    const out: ReturnType<typeof board>[] = [];
+    for (let left = points; left > 0; ) {
+      const coins = Math.min(OPPONENT_COINS_MAX, Math.floor(left / cfg.pointsPerCoin));
+      if (coins === 0) throw new Error(`cannot bank ${left} more points at ${cfg.pointsPerCoin} a coin`);
+      out.push(board(HOME, coins));
+      left -= coins * cfg.pointsPerCoin;
+    }
+    if (out.length >= cfg.maxBoards) throw new Error(`${out.length} boards reach maxBoards ${cfg.maxBoards}: the game would close on the count`);
+    return out;
+  };
+
+  it("a board that leaves its game open opens board_end; a game that closes with the match open opens game_end; the event that ends the match opens nothing", () => {
+    const counts = categorise(playedOf(carrom).steps, (step) => {
+      const before = step.before as CarromState;
+      const after = step.after as CarromState;
+      // Law 57: the match is decided (or awarded, or shared on an abandon): no play follows.
+      if (decidedNow(step)) return { category: "the match ends", kinds: [] };
+      // Law 56: the game closes (first to gameTo, or the leader after maxBoards; a drawn game under tieBoard "draw").
+      if (live(after) && gamesClosed(after) > gamesClosed(before)) return { category: "a game closes", kinds: ["game_end"] };
+      // Law 56a: a board is banked, and its game stays open.
+      if (live(after) && step.event.type === "carrom.board.summary") return { category: "a board is banked", kinds: ["board_end"] };
+      // An umpire's adjustment that leaves the game open banks no board and closes nothing: no pause.
+      if (step.event.type === "carrom.game.adjust") return { category: "an adjustment leaves its game open", kinds: [] };
+      return { category: "anything else", kinds: [] };
+    });
+    for (const category of ["the match ends", "a game closes", "a board is banked", "an adjustment leaves its game open", "anything else"]) {
+      expect(counts.get(category) ?? 0, `${category}: ${JSON.stringify([...counts])}`).toBeGreaterThan(0);
+    }
+  });
+
+  it("an umpire adjustment that closes a game opens game_end, and one that leaves it open opens nothing", () => {
+    const cfg = DEFAULT_CFG;
+    const toTwoShort = homeBoardsTo(cfg, cfg.gameTo - 2);
+    const steps = handSteps(cfg, "carrom adjust closes game 1", [...toTwoShort, adjust(HOME, 2)]);
+    const [atTwoShort, closer] = [steps[steps.length - 2]!, steps[steps.length - 1]!];
+    // The premise, on the fold: two short of gameTo and open, then closed by the adjustment with the match open.
+    expect((atTwoShort.after as CarromState).games[0]?.score.home).toBe(cfg.gameTo - 2);
+    expect((atTwoShort.after as CarromState).games[0]?.winner).toBeNull();
+    expect((closer.after as CarromState).games[0]?.winner).not.toBeNull();
+    expect(live(closer.after as CarromState), "the match stays open after game 1").toBe(true);
+    expect(closer.opened).toEqual(["game_end"]);
+    // Every board before it left the game open.
+    expect(steps.slice(1, -1).map((s) => s.opened)).toEqual(toTwoShort.map(() => ["board_end"]));
+
+    const open = handSteps(cfg, "carrom adjust leaves game 1 open", [...toTwoShort, adjust(HOME, -1)]);
+    const deduction = open[open.length - 1]!;
+    expect((deduction.after as CarromState).games[0]?.winner).toBeNull();
+    expect((deduction.after as CarromState).games[0]?.score.home).toBe(cfg.gameTo - 3);
+    expect(deduction.opened).toEqual([]);
+  });
+
+  it('a drawn game under tieBoard "draw" opens game_end while the match stays open', () => {
+    const cfg = carrom.configSchema.parse({ tieBoard: "draw" }) as CarromCfg;
+    expect(cfg.maxBoards % 2, "level after maxBoards boards needs an even count of one-coin boards").toBe(0);
+    const level = Array.from({ length: cfg.maxBoards }, (_, i) => board(i % 2 === 0 ? HOME : AWAY, 1));
+    const steps = handSteps(cfg, "carrom drawn game", level);
+    const last = steps[steps.length - 1]!;
+    const after = last.after as CarromState;
+    expect(after.games[0]?.boards.length).toBe(cfg.maxBoards);
+    expect(after.games[0]?.winner).toBe("draw");
+    expect(after.gamesDrawn).toBe(1);
+    expect(live(after), "a drawn game consumes a slot of bestOf; the match goes on").toBe(true);
+    expect(last.opened).toEqual(["game_end"]);
+    expect(steps.slice(1, -1).map((s) => s.opened)).toEqual(level.slice(0, -1).map(() => ["board_end"]));
+  });
+
+  it('the extra board under tieBoard "extra" opens board_end until the game closes (Law 56b)', () => {
+    const cfg = DEFAULT_CFG;
+    expect(cfg.tieBoard).toBe("extra");
+    expect(cfg.maxBoards % 2, "level after maxBoards boards needs an even count of one-coin boards").toBe(0);
+    const level = Array.from({ length: cfg.maxBoards }, (_, i) => board(i % 2 === 0 ? HOME : AWAY, 1));
+    const steps = handSteps(cfg, "carrom extra board", [...level, board(HOME, 1)]);
+    const lastRegulation = steps[steps.length - 2]!;
+    const extra = steps[steps.length - 1]!;
+    // Law 56b: level after maxBoards, the game goes on to an extra board.
+    expect((lastRegulation.after as CarromState).games[0]?.boards.length).toBe(cfg.maxBoards);
+    expect((lastRegulation.after as CarromState).games[0]?.winner).toBeNull();
+    expect(lastRegulation.opened).toEqual(["board_end"]);
+    // The extra board decides it.
+    expect((extra.after as CarromState).games[0]?.boards.length).toBe(cfg.maxBoards + 1);
+    expect((extra.after as CarromState).games[0]?.winner).toBe("home");
+    expect(live(extra.after as CarromState)).toBe(true);
+    expect(extra.opened).toEqual(["game_end"]);
+  });
+
+  it("every prefix answers the same breaks at the same events (the overlay re-folds the ledger on each poll)", () => {
+    let repolled = 0;
+    let polls = 0;
+    for (const ledger of playedOf(carrom).ledgers) {
+      const steps = replay(ledger);
+      const opened = steps.filter((s) => s.opened.length > 0).map((s) => [s.event.seq, s.opened] as const);
+      const first = opened[0];
+      if (first === undefined) continue;
+      const cut = ledger.events.findIndex((e) => e.seq === first[0]);
+      for (const upTo of [cut + 1, cut + 2, Math.floor((cut + ledger.events.length) / 2), ledger.events.length]) {
+        const prefix = ledger.events.slice(0, upTo);
+        const inside = new Set(prefix.map((e) => e.seq));
+        const again = replay(ledger, prefix).filter((s) => s.opened.length > 0).map((s) => [s.event.seq, s.opened] as const);
+        expect(again, `${ledger.label}: poll at ${upTo}`).toEqual(opened.filter(([seq]) => inside.has(seq)));
+        expect(again.length, `${ledger.label}: poll at ${upTo} holds the first break`).toBeGreaterThan(0);
+        polls++;
+      }
+      repolled++;
+    }
+    expect(repolled, `${repolled} carrom ledgers re-polled`).toBeGreaterThan(0);
+    expect(polls, `${polls} polls`).toBeGreaterThan(0);
+  });
+
+  it("board_end is minor and game_end is major — the same size every other declaring sport gives the same kind", () => {
+    const nb = breaksOf(carrom);
+    expect(nb.kinds.map((k) => k.kind).sort()).toEqual(["board_end", "game_end"]);
+    // R30: a board's end is a short pause, a game's end an interval.
+    expect(breakSizeOf(nb, "board_end")).toBe("minor");
+    expect(breakSizeOf(nb, "game_end")).toBe("major");
+    // One kind, one size across sports: the app keys a break's label and sponsor tier by kind. Swept over every module that
+    // declares naturalBreaks, so a later declarer of either kind at another size reds here.
+    const compared = new Map<string, string[]>(nb.kinds.map((k) => [k.kind, []]));
+    let swept = 0;
+    for (const m of declaring()) {
+      if (m.key === carrom.key) continue;
+      swept++;
+      const other = breaksOf(m);
+      for (const { kind, size } of other.kinds) {
+        const seen = compared.get(kind);
+        if (seen === undefined) continue;
+        expect(size, `${m.key} ${kind} against carrom's`).toBe(breakSizeOf(nb, kind));
+        seen.push(m.key);
+      }
+    }
+    const report = JSON.stringify(Object.fromEntries(compared));
+    expect(swept, `declaring modules swept besides carrom: ${report}`).toBe(declaring().length - 1);
+    expect(swept, report).toBeGreaterThan(0);
+    // game_end is shared today (badminton, table tennis); zero compared would make the parity check vacuous.
+    expect(compared.get("game_end")?.length ?? 0, report).toBeGreaterThan(0);
   });
 });
