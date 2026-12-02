@@ -76,20 +76,8 @@ export const AWAITING_PROOF: ReadonlyMap<string, string> = new Map<string, strin
   // drops the row's "not yet implemented" citation note; the W6 close-out (a docs-only engine PR after app PR B) deletes the app PR B entries.
   // The seven rows whose code is PR A's (X-DE-7, X-DE-8, X-LE-15, X-LE-16, X-LE-17, X-RB-2, X-TP-8) name both PRs: "not yet implemented
   // (W6 app PR A); proof owed (W6 app PR B)". Once PR A merges the first half goes (at the engine PR's T8 if PR A is in by then); the
-  // close-out drops the rest.
-  // One entry per line, so a line count is the entry count.
-  ["X-DE-7", "W6 app PR B"],
-  ["X-DE-8", "W6 app PR B"],
-  ["X-DE-9", "W6 app PR B"],
-  ["X-DE-13", "W6 app PR B"],
-  ["X-DE-14", "W6 app PR B"],
-  ["X-DE-15", "W6 app PR B"],
-  ["X-CH-10", "W6 app PR B"],
-  ["X-LE-15", "W6 app PR B"],
-  ["X-LE-16", "W6 app PR B"],
-  ["X-LE-17", "W6 app PR B"],
-  ["X-RB-2", "W6 app PR B"],
-  ["X-TP-8", "W6 app PR B"],
+  // close-out drops the rest. The W6 close-out deleted the last twelve (app PR B's X-DE-7, X-DE-8, X-DE-9, X-DE-13, X-DE-14, X-DE-15, X-CH-10,
+  // X-LE-15, X-LE-16, X-LE-17, X-RB-2, X-TP-8): no W6 entry remains.
 ]);
 
 /** Rule rows write every engine path as `packages/engine/...`, in the monorepo and in the engine's own repo alike: the prefix is
