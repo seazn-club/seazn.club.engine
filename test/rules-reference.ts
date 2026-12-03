@@ -86,12 +86,8 @@ export const AWAITING_PROOF: ReadonlyMap<string, string> = new Map<string, strin
   // rulings F1-F4): X-AM-8 T2; X-AM-1, X-AM-2, X-AM-4, X-AM-6 T4; X-AM-3, X-AM-7, X-AM-12 T5; X-AM-5 titled in T4, T5 and T6, its
   // entry deleted and all three files filled at T6 (an entry that stays keeps `proved by` empty); X-MX-1 to X-MX-5 T6; X-AM-9,
   // X-AM-10 T7; X-AM-11 T8, whose commit also amends X-DR-1. The W7a release requires every W7a entry gone (W4 entries may remain).
-  ["X-AM-1", "W7a engine PR"],
-  ["X-AM-2", "W7a engine PR"],
   ["X-AM-3", "W7a engine PR"],
-  ["X-AM-4", "W7a engine PR"],
   ["X-AM-5", "W7a engine PR"],
-  ["X-AM-6", "W7a engine PR"],
   ["X-AM-7", "W7a engine PR"],
   ["X-AM-9", "W7a engine PR"],
   ["X-AM-10", "W7a engine PR"],

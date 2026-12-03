@@ -443,7 +443,7 @@ export interface AmericanoStats {
 export function runAmericanoScenario(module: AnySportModule, seed: number, players = 8): AmericanoStats {
   const cfg = moduleCfg(module);
   const ids: EntrantId[] = Array.from({ length: players }, (_, i) => `p${String(i + 1).padStart(2, "0")}`);
-  const rounds = generateAmericano(ids, { mode: "americano", courtCount: 2, rounds: 5 });
+  const rounds = generateAmericano(ids, { courtCount: 2, rounds: 5, drawSeed: seed });
   const personal = new Map<EntrantId, number>(ids.map((id) => [id, 0]));
   let matches = 0;
   let awarded = 0;
