@@ -119,7 +119,7 @@ export const STRYKER_GROUPS = {
   // sport/registry.ts 73, stats/stats.ts 337
   "modules-7": ["src/sport/registry.ts", "src/stats/stats.ts"],
   // ---- draws ----
-  // scheduling/americano.ts 68, scheduling/participants.ts 95, scheduling/roundrobin.ts 134, scheduling/catch-up.ts (W5, not yet measured),
+  // scheduling/americano.ts 68 (W7a rewrite, not yet measured), scheduling/participants.ts 95, scheduling/roundrobin.ts 134, scheduling/catch-up.ts (W5, not yet measured),
   // scheduling/americano-order.ts (W7a, not yet measured), scheduling/americano-whist.ts (W7a, not yet measured)
   "draws-1": ["src/scheduling/americano.ts", "src/scheduling/participants.ts", "src/scheduling/roundrobin.ts", "src/scheduling/catch-up.ts", "src/scheduling/americano-order.ts", "src/scheduling/americano-whist.ts"],
   // scheduling/bracket-layout.ts 359, scheduling/feedgraph.ts 22

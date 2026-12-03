@@ -219,20 +219,35 @@ describe("X-AM-6 refusals, in the Interfaces order", () => {
     }
   });
 
-  it("X-AM-6: two faults at once report the earlier reason of the Interfaces order (5 adjacent pairs)", () => {
+  it("X-AM-6: two faults at once report the earlier reason of the Interfaces order (6 adjacent pairs)", () => {
     // Interfaces order: draw_seed_invalid, duplicate_player, americano_needs_four, americano_field_cap,
-    // americano_needs_court, round_range_invalid. Each case holds the named fault and the next one in that order.
+    // americano_needs_court, round_range_invalid, sit_outs_invalid. Each case holds the named fault and the next one.
     const cases: [() => unknown, string][] = [
       [() => generateAmericano(["a", "a", "b", "c", "d"], { courtCount: 1, rounds: 1, drawSeed: 0.5 }), "draw_seed_invalid"],
       [() => generateAmericano(["a", "a", "b"], { courtCount: 1, rounds: 1, drawSeed: 1 }), "duplicate_player"],
       [() => generateAmericano(field(3), { courtCount: 0, rounds: 1, drawSeed: 1 }), "americano_needs_four"],
       [() => generateAmericano(field(33), { courtCount: 0, rounds: 1, drawSeed: 1 }), "americano_field_cap"],
       [() => generateAmericano(field(8), { courtCount: 0, rounds: 0, drawSeed: 1 }), "americano_needs_court"],
+      [() => redraw({ players: field(8), fromRound: 0, toRound: 1, sitOuts: new Map([["p01", -1]]) }), "round_range_invalid"],
     ];
     for (const [fn, reason] of cases) {
       expect((refusalOf(fn).data as { reason: string }).reason, reason).toBe(reason);
     }
-    expect(cases).toHaveLength(5);
+    expect(cases).toHaveLength(6);
+  });
+
+  it("X-AM-6: a sitOuts value that is NaN, −1 or 1.5 → sit_outs_invalid { playerId } (controller ruling, 3 kinds)", () => {
+    let cases = 0;
+    for (const bad of [Number.NaN, -1, 1.5]) {
+      // p05 and p03 both bad, inserted p05 first; p01 good. The first bad id in id order is p03 (I9: not insertion order).
+      const sitOuts = new Map([["p05", bad], ["p03", bad], ["p01", 1]]);
+      expect(refusal(() => redraw({ players: field(8), courtCount: 2, fromRound: 1, toRound: 2, sitOuts })), String(bad)).toEqual({
+        code: "CONFIG_INVALID",
+        data: { reason: "sit_outs_invalid", playerId: "p03" },
+      });
+      cases++;
+    }
+    expect(cases).toBe(3);
   });
 });
 
@@ -509,6 +524,19 @@ describe("X-AM-5 even sit-outs: the lowest rotation sits", () => {
     const games = new Map(players.map((p) => [p, 0]));
     for (const r of rounds) for (const m of r.matches) for (const p of [...m.team1, ...m.team2]) games.set(p, games.get(p)! + 1);
     expect([...games.values()]).toEqual([4, 4, 4, 4, 4]);
+  });
+});
+
+describe("a redraw from round k > 1 is never the fresh path", () => {
+  // single-sport: americano scheduling reads no SportModule
+
+  it("8 players, 2 courts, rounds 3–5, no history, every rotation 0 (earlier rounds voided): 3 rounds numbered 3–5", () => {
+    // A fresh draw always starts at round 1; drawing 3..5 must return exactly those three rounds, ids am-r3-c1 …,
+    // so no id collides with the rounds 1–2 rows the app already holds (design §5.7 redraw keys).
+    const players = field(8);
+    const rounds = redraw({ players, courtCount: 2, fromRound: 3, toRound: 5 });
+    expect(rounds).toHaveLength(3);
+    expect(legalityProblems(players, 2, rounds, 3)).toEqual([]);
   });
 });
 

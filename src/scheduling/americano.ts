@@ -87,6 +87,13 @@ function validated(input: AmericanoRedrawInput): EntrantId[] {
   if (!Number.isInteger(fromRound) || !Number.isInteger(toRound) || fromRound < 1 || toRound < fromRound) {
     throw refuse(`americano rounds ${fromRound}..${toRound} are not a range from 1`, { reason: "round_range_invalid", fromRound, toRound });
   }
+  // every entry, in id order (the first bad id is the same for any Map insertion order, I9)
+  for (const playerId of [...input.sitOuts.keys()].sort(byId)) {
+    const v = input.sitOuts.get(playerId)!;
+    if (!Number.isInteger(v) || v < 0) {
+      throw refuse(`americano sitOuts for ${playerId} must be an integer ≥ 0, got ${v}`, { reason: "sit_outs_invalid", playerId });
+    }
+  }
   return ids;
 }
 
@@ -168,7 +175,8 @@ function toRounds(seatings: readonly Seating<EntrantId>[], fromRound: number, hi
  *
  * @throws EngineError CONFIG_INVALID `{ reason, … }`, checked in this order: "draw_seed_invalid" { drawSeed },
  *   "duplicate_player" { playerId }, "americano_needs_four" { players }, "americano_field_cap" { players, max },
- *   "americano_needs_court" { courtCount }, "round_range_invalid" { fromRound, toRound } (non-integers included).
+ *   "americano_needs_court" { courtCount }, "round_range_invalid" { fromRound, toRound } (non-integers included),
+ *   "sit_outs_invalid" { playerId } (a sitOuts value that is NaN, negative or not an integer; the first in id order).
  */
 export function redrawAmericano(input: AmericanoRedrawInput): AmericanoRound[] {
   const ids = validated(input);
@@ -199,7 +207,11 @@ export function generateAmericano(players: readonly EntrantId[], config: America
   });
 }
 
-/** RB7-B9: a late joiner's rotation starts at the present field's minimum; 0 when nobody is present. */
+/**
+ * RB7-B9: a late joiner's rotation starts at the present field's minimum; 0 when nobody is present. `present` must
+ * list EVERY present player with their rotation: there is no "absent = 0" here (unlike `sitOuts`), because the result
+ * is the minimum over the map, and a present player left out cannot pull it down.
+ */
 export function joinerSitOutBaseline(present: ReadonlyMap<EntrantId, number>): number {
   return present.size === 0 ? 0 : Math.min(...present.values());
 }

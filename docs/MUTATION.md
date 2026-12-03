@@ -221,7 +221,7 @@ The ten files hold 817 of the family's 863 survivors (95%); the family has 863 s
 | src/scheduling/bracket-layout.ts | 121 | 93 | 28 | 236 | 2 | 359 |
 | src/scheduling/bracket.ts | 67 | 63 | 4 | 321 | 6 | 401 |
 | src/scheduling/roundrobin.ts | 33 | 30 | 3 | 98 | 0 | 134 |
-| src/scheduling/americano.ts | 24 | 21 | 3 | 42 | 2 | 68 |
+| src/scheduling/americano.ts (W7a rewrite, not yet measured) | 24 | 21 | 3 | 42 | 2 | 68 |
 | src/scheduling/participants.ts | 23 | 20 | 3 | 72 | 0 | 95 |
 | src/scheduling/feedgraph.ts | 7 | 7 | 0 | 12 | 3 | 22 |
 
