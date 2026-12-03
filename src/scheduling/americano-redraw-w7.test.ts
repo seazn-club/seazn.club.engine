@@ -160,6 +160,39 @@ describe("X-AM-7 redraw from history: only the rounds asked for, no leaver, nobo
     expect(sitters.size).toBeGreaterThan(1);
   });
 
+  it("X-AM-12 RB7-A5: most distinct opponents, not fewest earlier meetings — 8 players, 2 courts, round 5 after 4 played: the courts take the grouping with fewer repeated oppositions (6) over the one with a lower Σ of meetings (8)", () => {
+    // named fixture (found by search; red on 75bc9b1, which grouped by Σ O alone): history = rounds 1–4 of the fresh
+    // 8-player, 2-court draw with seed 105; round 5 redrawn with drawSeed 105. Ruling 310 ranks a grouping by how many of
+    // its oppositions repeat (distinct opponents), the Σ of earlier meetings only breaking a tie
+    const players = field(8);
+    const history = asHistory(generateAmericano(players, { courtCount: 2, rounds: 4, drawSeed: 105 }));
+    const [round] = redrawAmericano({ players, courtCount: 2, fromRound: 5, toRound: 5, history, sitOuts: new Map(), drawSeed: 105 });
+    expect(legalityProblems(players, 2, [round!], 5)).toEqual([]);
+    const met = new Map<string, number>();
+    for (const h of history) for (const m of h.matches) for (const x of m.team1) for (const y of m.team2) met.set([x, y].sort().join("|"), (met.get([x, y].sort().join("|")) ?? 0) + 1);
+    type Pair = readonly [string, string];
+    const measure = (courts: readonly (readonly [Pair, Pair])[]): [number, number] => {
+      const meetings = courts.flatMap(([a, b]) => a.flatMap((x) => b.map((y) => met.get([x, y].sort().join("|")) ?? 0)));
+      return [meetings.filter((v) => v > 0).length, meetings.reduce((s, v) => s + v, 0)];
+    };
+    const [A, B] = [round!.matches[0]!, round!.matches[1]!];
+    const groupings: (readonly [Pair, Pair])[][] = [
+      [[A.team1, A.team2], [B.team1, B.team2]], // the draw's
+      [[A.team1, B.team1], [A.team2, B.team2]],
+      [[A.team1, B.team2], [A.team2, B.team1]],
+    ];
+    const scores = groupings.map(measure);
+    expect(scores).toHaveLength(3); // the 3 ways to split 4 pairs into 2 courts
+    // the premise, whichever split was drawn: over these four pairs the two measures pick different splits
+    const lexMin = [...scores].sort((p, q) => p[0] - q[0] || p[1] - q[1])[0]!;
+    const sumMin = [...scores].sort((p, q) => p[1] - q[1])[0]!;
+    expect(lexMin).toEqual([6, 10]); // 6 repeated oppositions, 10 earlier meetings
+    expect(sumMin).toEqual([8, 8]); // fewer meetings (8) but 8 repeated oppositions: 2 fewer distinct opponents
+    // the draw's split is the lexicographic minimum (most distinct opponents), not the Σ minimum
+    expect(scores[0]).toEqual(lexMin);
+    expect(swapProblems([round!], history).problems).toEqual([]);
+  });
+
   it("X-AM-12: the late-arrival and early-leaver redraws pass the swap check with history counted (4 + 4 rounds)", () => {
     const join = lateArrival(7);
     const leave = earlyLeaver();

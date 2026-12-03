@@ -10,10 +10,10 @@
 //    exactly twice, RB7-A2–A4, A10), court order = table order, table [a, b, c, d] = a+c v b+d;
 //  - every other round is the fewest-repeats draw (RB7-A5, A5a; X-AM-3): the players who play are paired by a perfect
 //    matching with the fewest repeat partners (zero while the round number ≤ T(n, c) = min(⌊n(n−1)/(4c*)⌋, n − 1),
-//    ruling 325's bar with c*), then the pairs are grouped into courts with the fewest repeat opponents, single-pair
-//    swaps between two courts run to a fixed point (X-AM-12). A round whose matching misses the bar restarts the whole
-//    draw (up to 8 times) with other tie orders, sitters included; the fresh sweep over every non-exact cell holds the
-//    bar for every R ≤ T and every seed;
+//    ruling 325's bar with c*), then the pairs are grouped into courts with the fewest repeated opponents (oppositions
+//    met before, then the sum of earlier meetings), single-pair swaps between two courts run to a fixed point (X-AM-12).
+//    A round whose matching misses the bar restarts the whole draw (up to 8 times) with other tie orders, sitters
+//    included; the fresh sweep over every non-exact cell holds the bar for every R ≤ T and every seed;
 //  - a fresh draw is computed over player INDICES with no seed in it and relabelled index i → shuffle(drawSeed, sorted
 //    ids)[i], so its repeat counts are the same for every seed; any other input (history, a sit-out, a redraw from round
 //    k > 1) runs the same search over sorted ids with the seed in its tie orders, counting partners and opponents from
@@ -243,15 +243,30 @@ function meet(m: Uint16Array, n: number, x: number, y: number): void {
   m[y * n + x] = m[y * n + x]! + 1;
 }
 
-/** Σ O over the four oppositions of pair a against pair b. */
+/** The weight of a repeated opposition in `opposition`: above any Σ O two courts can reach (2 × 4 × 65 535 < 2^20). */
+const REPEATED = 2 ** 20;
+
+/**
+ * X-AM-12's court cost, lexicographic (ruling 310, "most distinct opponents"): first the number of the four oppositions
+ * of pair a against pair b met before (O > 0), then Σ O, encoded as REPEATED × count + Σ O. Costs add across courts and
+ * still compare lexicographically, because Σ O over two courts stays below REPEATED.
+ */
 function opposition(a: readonly [number, number], b: readonly [number, number], n: number, O: Uint16Array): number {
-  return O[a[0] * n + b[0]]! + O[a[0] * n + b[1]]! + O[a[1] * n + b[0]]! + O[a[1] * n + b[1]]!;
+  let cost = 0;
+  for (const x of a) {
+    for (const y of b) {
+      const met = O[x * n + y]!;
+      cost += (met > 0 ? REPEATED : 0) + met;
+    }
+  }
+  return cost;
 }
 
 /**
- * X-AM-12: group the pairs into courts with the fewest repeat opponents (Σ O). Greedy (each next pair takes the
- * opposing pair that costs least, ties in pair order), then single-pair swaps between two courts while one lowers Σ O:
- * a fixed point, reached because Σ O is a non-negative integer that every swap lowers.
+ * X-AM-12: group the pairs into courts with the fewest repeated opponents (`opposition`: oppositions met before, then
+ * Σ O). Greedy (each next pair takes the opposing pair that costs least, ties in pair order), then single-pair swaps
+ * between two courts while one lowers the cost: a fixed point, reached because the cost is a non-negative integer that
+ * every swap lowers.
  */
 function groupCourts(pairs: readonly (readonly [number, number])[], n: number, O: Uint16Array): [readonly [number, number], readonly [number, number]][] {
   const left = [...pairs];

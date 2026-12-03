@@ -6,8 +6,9 @@
 //  - legality (RB7-A1, E4): c* = min(courtCount, ⌊n/4⌋) courts numbered 1..c*, ids am-r{r}-c{c}, n − 4c* byes, every
 //    present player exactly once in the round (a match or a bye), so nobody twice and no absent player (RB7-O9);
 //  - a match {team1: [x, y], team2: [z, w]} has partners x–y, z–w and opponents x–z, x–w, y–z, y–w;
-//  - X-AM-12 (RB7-A5 "then most distinct opponents"): no single-pair swap between two courts lowers the round's Σ of
-//    earlier oppositions (from history and the rounds before it);
+//  - X-AM-12 (RB7-A5 "then most distinct opponents", ruling 310): no single-pair swap between two courts lowers the
+//    round's repeated opponents, measured lexicographically: first how many of its oppositions were met before (from
+//    history and the rounds before it), then the Σ of those earlier meetings;
 //  - X-AM-5 (RB7-B1, B9, B10): each sitter's rotation ≤ every player's; max − min after ≤ max(before, 1); a joiner
 //    starts at the present minimum (B9); a credited no-show or a game-out abandoned court counts as a sit-out (B10).
 import fc from "fast-check";
@@ -82,8 +83,9 @@ export function warningProblems(rounds: readonly AmericanoRound[], history: read
 
 /**
  * X-AM-12: for every round of `rounds` with ≥ 2 courts, every two courts {A1 v A2} and {B1 v B2} and both other ways to
- * split their four pairs ({A1 v B1, A2 v B2} and {A1 v B2, A2 v B1}): neither has a lower Σ of earlier oppositions
- * (history, then the rounds before). Returns the rounds and court pairs checked and the problems.
+ * split their four pairs ({A1 v B1, A2 v B2} and {A1 v B2, A2 v B1}): neither is lower in [oppositions met before, Σ of
+ * earlier meetings], compared lexicographically — ruling 310's "most distinct opponents" first, the Σ only to break a
+ * tie (history, then the rounds before, count). Returns the rounds and court pairs checked and the problems.
  */
 export function swapProblems(rounds: readonly PlayedRound[], history: readonly PlayedRound[] = []): { rounds: number; courtPairs: number; problems: string[] } {
   const met = new Map<string, number>();
@@ -91,7 +93,13 @@ export function swapProblems(rounds: readonly PlayedRound[], history: readonly P
     for (const { team1, team2 } of round.matches) for (const x of team1) for (const y of team2) met.set(pairKey(x, y), (met.get(pairKey(x, y)) ?? 0) + 1);
   };
   type Pair = readonly [EntrantId, EntrantId];
-  const cost = (a: Pair, b: Pair): number => a.flatMap((x) => b.map((y) => met.get(pairKey(x, y)) ?? 0)).reduce((s, v) => s + v, 0);
+  type Cost = readonly [number, number]; // [oppositions met before, Σ earlier meetings]
+  const cost = (a: Pair, b: Pair): Cost => {
+    const meetings = a.flatMap((x) => b.map((y) => met.get(pairKey(x, y)) ?? 0));
+    return [meetings.filter((v) => v > 0).length, meetings.reduce((s, v) => s + v, 0)];
+  };
+  const plus = (p: Cost, q: Cost): Cost => [p[0] + q[0], p[1] + q[1]];
+  const lower = (p: Cost, q: Cost): boolean => p[0] < q[0] || (p[0] === q[0] && p[1] < q[1]);
   for (const h of history) meet(h);
   let roundsChecked = 0;
   let courtPairs = 0;
@@ -102,9 +110,9 @@ export function swapProblems(rounds: readonly PlayedRound[], history: readonly P
       for (let i = 0; i < round.matches.length; i++) {
         for (let j = i + 1; j < round.matches.length; j++) {
           const [A, B] = [round.matches[i]!, round.matches[j]!];
-          const now = cost(A.team1, A.team2) + cost(B.team1, B.team2);
-          for (const other of [cost(A.team1, B.team1) + cost(A.team2, B.team2), cost(A.team1, B.team2) + cost(A.team2, B.team1)]) {
-            if (other < now) problems.push(`round ${round.roundNo} courts ${i + 1},${j + 1}: Σ O ${now} → ${other} by a swap`);
+          const now = plus(cost(A.team1, A.team2), cost(B.team1, B.team2));
+          for (const other of [plus(cost(A.team1, B.team1), cost(A.team2, B.team2)), plus(cost(A.team1, B.team2), cost(A.team2, B.team1))]) {
+            if (lower(other, now)) problems.push(`round ${round.roundNo} courts ${i + 1},${j + 1}: [repeated, Σ O] ${now.join(",")} → ${other.join(",")} by a swap`);
           }
           courtPairs++;
         }
