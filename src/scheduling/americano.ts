@@ -1,15 +1,23 @@
-// Americano (W7a: design §5.2, §5.3, §5.7; OWNER 309, 310, 321; rulebook RB7-A1–A12, B1–B10, E1–E4, E8, E14) — padel's
-// rotating-partner format: individuals change partner every round and points are personal. One draw call, pure and
-// deterministic (the same players in any order, courts, rounds, seed and history give the same draw, RB7-A8):
+// Americano (W7a: design §5.2, §5.3, §5.7; OWNER 309, 310, 314, 321, 325; rulebook RB7-A1–A12, B1–B10, E1–E4, E8, E14,
+// O6, O8, O9) — padel's rotating-partner format: individuals change partner every round and points are personal. One
+// draw call, pure and deterministic (the same players in any order, courts, rounds, seed and history give the same draw,
+// RB7-A8):
 //  - who sits: each round the n − 4c* players with the LOWEST rotation (byes + credited sit-outs + joiner baseline, the
-//    caller's `sitOuts`, plus the sits drawn so far) sit out; ties go by the round's seeded order. So per-player sit-outs
-//    never spread wider than max(before, 1) (RB7-B1, B9, B10);
+//    caller's `sitOuts`, plus the sits drawn so far) sit out; ties go by the round's order. So per-player sit-outs never
+//    spread wider than max(before, 1) (RB7-B1, B9, B10);
 //  - exact case: a fresh draw (no history, from round 1, every rotation 0) of n ∈ EXACT_WHIST_SIZES players on
 //    courtCount ≥ ⌊n/4⌋ uses the exact whist tables of `americano-whist.ts` (every pair partners exactly once and opposes
-//    exactly twice, RB7-A2–A4, A10), index i relabelled to shuffle(drawSeed, sorted ids)[i], court order = table order,
-//    table [a, b, c, d] = a+c v b+d. Past the table's length, and in every other case, the heuristic draws;
-//  - the heuristic (W7a T4 placeholder, replaced by T5's fewest-repeats search): the round's order (a fixed index
-//    rotation on a fresh draw, shuffle(drawSeed + roundNo, sorted ids) otherwise) minus its sitters, quartets 1+4 v 2+3.
+//    exactly twice, RB7-A2–A4, A10), court order = table order, table [a, b, c, d] = a+c v b+d;
+//  - every other round is the fewest-repeats draw (RB7-A5, A5a; X-AM-3): the players who play are paired by a perfect
+//    matching with the fewest repeat partners (zero while the round number ≤ T(n, c) = min(⌊n(n−1)/(4c*)⌋, n − 1),
+//    ruling 325's bar with c*), then the pairs are grouped into courts with the fewest repeat opponents, single-pair
+//    swaps between two courts run to a fixed point (X-AM-12). A round whose matching misses the bar restarts the whole
+//    draw (up to 8 times) with other tie orders, sitters included; the fresh sweep over every non-exact cell holds the
+//    bar for every R ≤ T and every seed;
+//  - a fresh draw is computed over player INDICES with no seed in it and relabelled index i → shuffle(drawSeed, sorted
+//    ids)[i], so its repeat counts are the same for every seed; any other input (history, a sit-out, a redraw from round
+//    k > 1) runs the same search over sorted ids with the seed in its tie orders, counting partners and opponents from
+//    `history` (RB7-A12, O6, O8). A player not in `players` is never seated (RB7-O9).
 // Mexicano's `pairMexicanoRound` below is today's and goes with W7a T6.
 import { EngineError } from "../core/errors.ts";
 import { shuffle } from "../core/rng.ts";
@@ -97,53 +105,301 @@ function validated(input: AmericanoRedrawInput): EntrantId[] {
   return ids;
 }
 
-/** RB7-B1: the k labels with the lowest rotation sit, ties in `order`; the rest play in `order`, quartets 1+4 v 2+3. */
-function seatByRotation<L>(order: readonly L[], rotation: ReadonlyMap<L, number>, cStar: number): Seating<L> {
-  const k = order.length - 4 * cStar;
-  const sitters = [...order].sort((a, b) => rotation.get(a)! - rotation.get(b)!).slice(0, k); // stable: ties keep `order`
-  const sitting = new Set(sitters);
-  const playing = order.filter((l) => !sitting.has(l));
-  const tables: (readonly [L, L, L, L])[] = [];
-  for (let c = 0; c < cStar; c++) {
-    const [p1, p2, p3, p4] = playing.slice(4 * c, 4 * c + 4) as [L, L, L, L];
-    tables.push([p1, p2, p4, p3]); // p1+p4 v p2+p3
-  }
-  return { tables, sitters };
+// ── The fewest-repeats draw over indices 0..n−1 (W7a T5) ─────────────────────────────────────────────────────────────
+
+/** Search limits (plan T5): DFS nodes per matching search, whole-draw restarts after a missed bar. */
+const NODE_BUDGET = 20_000;
+const RESTARTS = 8;
+
+/** X-AM-3 / RB7-A5a (ruling 325, with c* for c): zero repeat partners for every round number ≤ this. */
+function noRepeatBar(n: number, cStar: number): number {
+  return Math.min(Math.floor((n * (n - 1)) / (4 * cStar)), n - 1);
 }
 
-/** A fresh draw over indices 0..n−1, seed-free: whist while it lasts (exact case), then the heuristic. */
-function freshIndexSeatings(n: number, courtCount: number, rounds: number): Seating<number>[] {
-  const cStar = Math.min(courtCount, Math.floor(n / 4));
-  const whist = EXACT_WHIST_SIZES.includes(n) && courtCount >= Math.floor(n / 4) ? whistRounds(n) : null;
-  const rotation = new Map<number, number>(Array.from({ length: n }, (_, i) => [i, 0]));
-  const seatings: Seating<number>[] = [];
-  for (let r = 0; r < rounds; r++) {
-    const table = whist?.[r];
-    let seating: Seating<number>;
-    if (table !== undefined) {
-      const seated = new Set(table.flat());
-      seating = { tables: table, sitters: [...rotation.keys()].filter((i) => !seated.has(i)) };
-    } else {
-      const order = Array.from({ length: n }, (_, i) => (i + r) % n); // the round's fixed index order
-      seating = seatByRotation(order, rotation, cStar);
+/** Salts that keep a restart's two shuffles (who sits, the search's candidate order) independent. */
+const SIT = 1;
+const SEARCH = 2;
+
+/** A 32-bit seed derived from the parts (FNV-1a over each part's low and high words). */
+function derivedSeed(parts: readonly number[]): number {
+  let h = 0x811c9dc5;
+  for (const p of parts) {
+    for (const w of [p % 0x1_0000_0000, Math.floor(p / 0x1_0000_0000)]) {
+      h = Math.imul(h ^ (w | 0), 0x01000193);
+      h ^= h >>> 15;
     }
-    for (const s of seating.sitters) rotation.set(s, rotation.get(s)! + 1);
+  }
+  return h >>> 0;
+}
+
+/** What one draw over indices needs. Counts are n×n, row-major; `rotation` per index. */
+interface IndexPlan {
+  n: number;
+  cStar: number;
+  fromRound: number;
+  toRound: number;
+  bar: number;
+  partners: Uint16Array; // P: partnerships so far (history)
+  opponents: Uint16Array; // O: oppositions so far (history)
+  rotation: readonly number[];
+  /** The round's tie order for who sits (T4's rule); a restart varies it, so the sitters mix differently. */
+  sitOrder(restart: number, roundNo: number): readonly number[];
+  /** The matching searches' candidate order: seed-free on a fresh draw, seeded otherwise. */
+  candidateOrder(restart: number, roundNo: number): readonly number[];
+  /** A round fixed in advance (the exact whist table), seated as given. */
+  fixedRound(roundNo: number): Seating<number> | undefined;
+}
+
+/** RB7-B1 (T4's rule): the k labels with the lowest rotation sit, ties in `order`; the rest play, in `order`. */
+function whoSits(order: readonly number[], rotation: readonly number[], cStar: number): { sitters: number[]; playing: number[] } {
+  const k = order.length - 4 * cStar;
+  const sitters = [...order].sort((a, b) => rotation[a]! - rotation[b]!).slice(0, k); // stable: ties keep `order`
+  const sitting = new Set(sitters);
+  return { sitters, playing: order.filter((l) => !sitting.has(l)) };
+}
+
+/**
+ * A perfect matching of `players` (in candidate order) using only pairs never partnered (P = 0): depth-first, the player
+ * with the fewest open partners first, candidates in order, at most NODE_BUDGET nodes; null when none is found.
+ */
+function zeroRepeatMatching(players: readonly number[], n: number, P: Uint16Array): [number, number][] | null {
+  const free = new Uint8Array(n);
+  for (const p of players) free[p] = 1;
+  const pairs: [number, number][] = [];
+  let nodes = 0;
+  let aborted = false;
+  const go = (left: number): boolean => {
+    if (left === 0) return true;
+    if (++nodes > NODE_BUDGET) {
+      aborted = true;
+      return false;
+    }
+    let u = -1;
+    let fewest = Number.POSITIVE_INFINITY;
+    for (const x of players) {
+      if (free[x] === 0) continue;
+      let open = 0;
+      for (const y of players) if (y !== x && free[y] === 1 && P[x * n + y] === 0) open++;
+      if (open === 0) return false;
+      if (open < fewest) {
+        fewest = open;
+        u = x;
+        if (open === 1) break;
+      }
+    }
+    free[u] = 0;
+    for (const v of players) {
+      if (free[v] === 0 || P[u * n + v] !== 0) continue;
+      free[v] = 0;
+      pairs.push([u, v]);
+      if (go(left - 2)) return true;
+      pairs.pop();
+      free[v] = 1;
+      if (aborted) break;
+    }
+    free[u] = 1;
+    return false;
+  };
+  return go(players.length) ? pairs : null;
+}
+
+/** A perfect matching of `players` with the fewest Σ P (branch and bound, first free player first, candidates by P then
+ *  order, at most NODE_BUDGET nodes; the first descent is the greedy matching, so one always exists). */
+function fewestRepeatMatching(players: readonly number[], n: number, P: Uint16Array): [number, number][] {
+  const free = new Uint8Array(n);
+  for (const p of players) free[p] = 1;
+  const current: [number, number][] = [];
+  let best: [number, number][] = [];
+  let bestCost = Number.POSITIVE_INFINITY;
+  let nodes = 0;
+  const go = (left: number, cost: number): void => {
+    if (cost >= bestCost) return;
+    if (left === 0) {
+      best = [...current];
+      bestCost = cost;
+      return;
+    }
+    nodes++;
+    const u = players.find((x) => free[x] === 1)!;
+    free[u] = 0;
+    const candidates = players.filter((v) => free[v] === 1).sort((a, b) => P[u * n + a]! - P[u * n + b]!); // stable: order
+    for (const v of candidates) {
+      free[v] = 0;
+      current.push([u, v]);
+      go(left - 2, cost + P[u * n + v]!);
+      current.pop();
+      free[v] = 1;
+      if (bestCost === 0 || nodes > NODE_BUDGET) break;
+    }
+    free[u] = 1;
+  };
+  go(players.length, 0);
+  return best;
+}
+
+/** Count one more meeting of x and y in a symmetric n×n count matrix. */
+function meet(m: Uint16Array, n: number, x: number, y: number): void {
+  m[x * n + y] = m[x * n + y]! + 1;
+  m[y * n + x] = m[y * n + x]! + 1;
+}
+
+/** Σ O over the four oppositions of pair a against pair b. */
+function opposition(a: readonly [number, number], b: readonly [number, number], n: number, O: Uint16Array): number {
+  return O[a[0] * n + b[0]]! + O[a[0] * n + b[1]]! + O[a[1] * n + b[0]]! + O[a[1] * n + b[1]]!;
+}
+
+/**
+ * X-AM-12: group the pairs into courts with the fewest repeat opponents (Σ O). Greedy (each next pair takes the
+ * opposing pair that costs least, ties in pair order), then single-pair swaps between two courts while one lowers Σ O:
+ * a fixed point, reached because Σ O is a non-negative integer that every swap lowers.
+ */
+function groupCourts(pairs: readonly (readonly [number, number])[], n: number, O: Uint16Array): [readonly [number, number], readonly [number, number]][] {
+  const left = [...pairs];
+  const courts: [readonly [number, number], readonly [number, number]][] = [];
+  while (left.length > 0) {
+    const a = left.shift()!;
+    let at = 0;
+    for (let i = 1; i < left.length; i++) if (opposition(a, left[i]!, n, O) < opposition(a, left[at]!, n, O)) at = i;
+    courts.push([a, left.splice(at, 1)[0]!]);
+  }
+  for (let improved = true; improved; ) {
+    improved = false;
+    for (let i = 0; i < courts.length; i++) {
+      for (let j = i + 1; j < courts.length; j++) {
+        for (const s of [0, 1] as const) {
+          for (const t of [0, 1] as const) {
+            const [A, B] = [courts[i]!, courts[j]!];
+            const nextA: [readonly [number, number], readonly [number, number]] = [A[1 - s]!, B[t]];
+            const nextB: [readonly [number, number], readonly [number, number]] = [B[1 - t]!, A[s]];
+            if (opposition(...nextA, n, O) + opposition(...nextB, n, O) < opposition(...A, n, O) + opposition(...B, n, O)) {
+              courts[i] = nextA;
+              courts[j] = nextB;
+              improved = true;
+            }
+          }
+        }
+      }
+    }
+  }
+  return courts;
+}
+
+/** One draw attempt of rounds fromRound..toRound. `missed` = some round ≤ the bar repeats a partner. */
+function drawIndexRounds(plan: IndexPlan, restart: number): { seatings: Seating<number>[]; missed: boolean; repeats: number; distinctOpponents: number } {
+  const { n, cStar } = plan;
+  const P = plan.partners.slice();
+  const O = plan.opponents.slice();
+  const rotation = [...plan.rotation];
+  const seatings: Seating<number>[] = [];
+  let missed = false;
+  let repeats = 0;
+  for (let r = plan.fromRound; r <= plan.toRound; r++) {
+    let seating = plan.fixedRound(r);
+    if (seating === undefined) {
+      const { sitters, playing } = whoSits(plan.sitOrder(restart, r), rotation, cStar);
+      const rank = new Map(plan.candidateOrder(restart, r).map((l, i) => [l, i]));
+      const ordered = [...playing].sort((a, b) => rank.get(a)! - rank.get(b)!);
+      // within the bar a repeat-free matching is hunted first (most constrained first: the fast path to zero)
+      const pairs = (r <= plan.bar ? zeroRepeatMatching(ordered, n, P) : null) ?? fewestRepeatMatching(ordered, n, P);
+      const tables = groupCourts(pairs, n, O).map(([[x, y], [z, w]]) => [x, z, y, w] as const);
+      seating = { tables, sitters };
+    }
+    for (const [a, b, c, d] of seating.tables) {
+      const repeated = P[a * n + c]! + P[b * n + d]!;
+      repeats += repeated;
+      if (repeated > 0 && r <= plan.bar) missed = true;
+      for (const [x, y] of [[a, c], [b, d]] as const) meet(P, n, x, y);
+      for (const [x, y] of [[a, b], [a, d], [c, b], [c, d]] as const) meet(O, n, x, y);
+    }
+    for (const s of seating.sitters) rotation[s] = rotation[s]! + 1;
     seatings.push(seating);
   }
+  let distinctOpponents = 0;
+  for (let i = 0; i < n; i++) for (let j = i + 1; j < n; j++) if (O[i * n + j]! > 0) distinctOpponents++;
+  return { seatings, missed, repeats, distinctOpponents };
+}
+
+/** The draw: the first attempt that meets the bar; else up to RESTARTS more, keeping the best (fewest repeat partners,
+ *  then most distinct opponents). */
+function drawIndices(plan: IndexPlan): Seating<number>[] {
+  let best: ReturnType<typeof drawIndexRounds> | undefined;
+  for (let restart = 0; restart <= RESTARTS; restart++) {
+    const draw = drawIndexRounds(plan, restart);
+    if (!draw.missed) return draw.seatings;
+    if (best === undefined || draw.repeats < best.repeats || (draw.repeats === best.repeats && draw.distinctOpponents > best.distinctOpponents)) best = draw;
+  }
+  return best!.seatings;
+}
+
+/** Fresh draws are seed-free, so one schedule per (n, c*, R) serves every seed (preflight F10). Bounded. */
+const FRESH_SCHEDULES = new Map<string, readonly Seating<number>[]>();
+const FRESH_SCHEDULES_MAX = 512;
+
+/** A fresh draw over indices 0..n−1, seed-free: whist while it lasts (exact case), then the fewest-repeats search. */
+function freshIndexSeatings(n: number, cStar: number, rounds: number): readonly Seating<number>[] {
+  const key = `${n}:${cStar}:${rounds}`;
+  const kept = FRESH_SCHEDULES.get(key);
+  if (kept !== undefined) return kept;
+  const whist = EXACT_WHIST_SIZES.includes(n) && cStar === Math.floor(n / 4) ? whistRounds(n) : null;
+  const identity = Array.from({ length: n }, (_, i) => i);
+  const seatings = drawIndices({
+    n,
+    cStar,
+    fromRound: 1,
+    toRound: rounds,
+    bar: noRepeatBar(n, cStar),
+    partners: new Uint16Array(n * n),
+    opponents: new Uint16Array(n * n),
+    rotation: Array(n).fill(0) as number[],
+    // the round's fixed index order (T4); a restart's is seed-free too
+    sitOrder: (restart, r) => (restart === 0 ? identity.map((i) => (i + r - 1) % n) : shuffle(derivedSeed([SIT, restart, r]), identity)),
+    candidateOrder: (restart, r) => (restart === 0 ? identity : shuffle(derivedSeed([SEARCH, restart, r]), identity)),
+    fixedRound: (r) => {
+      const table = whist?.[r - 1];
+      if (table === undefined) return undefined;
+      const seated = new Set(table.flat());
+      return { tables: table, sitters: identity.filter((i) => !seated.has(i)) };
+    },
+  });
+  if (FRESH_SCHEDULES.size >= FRESH_SCHEDULES_MAX) FRESH_SCHEDULES.clear();
+  FRESH_SCHEDULES.set(key, seatings);
   return seatings;
 }
 
-/** Any other input: rotation from `sitOuts`, the round's order seeded over the sorted ids. */
-function seededSeatings(ids: readonly EntrantId[], input: AmericanoRedrawInput): Seating<EntrantId>[] {
-  const cStar = Math.min(input.courtCount, Math.floor(ids.length / 4));
-  const rotation = new Map(ids.map((id) => [id, input.sitOuts.get(id) ?? 0]));
-  const seatings: Seating<EntrantId>[] = [];
-  for (let r = input.fromRound; r <= input.toRound; r++) {
-    const seating = seatByRotation(shuffle(input.drawSeed + r, ids), rotation, cStar);
-    for (const s of seating.sitters) rotation.set(s, rotation.get(s)! + 1);
-    seatings.push(seating);
+/** Any other input: the search over sorted ids (index = position), counts from `history` among present players, rotation
+ *  from `sitOuts`, the seed in every tie order. */
+function seededIndexSeatings(ids: readonly EntrantId[], input: AmericanoRedrawInput): Seating<number>[] {
+  const n = ids.length;
+  const cStar = Math.min(input.courtCount, Math.floor(n / 4));
+  const index = new Map(ids.map((id, i) => [id, i]));
+  const partners = new Uint16Array(n * n);
+  const opponents = new Uint16Array(n * n);
+  const count = (m: Uint16Array, x: EntrantId, y: EntrantId): void => {
+    const [i, j] = [index.get(x), index.get(y)];
+    if (i === undefined || j === undefined) return; // a leaver: not present, so no pair to avoid (RB7-O9)
+    meet(m, n, i, j);
+  };
+  for (const h of input.history) {
+    for (const { team1, team2 } of h.matches) {
+      count(partners, team1[0], team1[1]);
+      count(partners, team2[0], team2[1]);
+      for (const x of team1) for (const y of team2) count(opponents, x, y);
+    }
   }
-  return seatings;
+  const identity = Array.from({ length: n }, (_, i) => i);
+  return drawIndices({
+    n,
+    cStar,
+    fromRound: input.fromRound,
+    toRound: input.toRound,
+    bar: noRepeatBar(n, cStar),
+    partners,
+    opponents,
+    rotation: ids.map((id) => input.sitOuts.get(id) ?? 0),
+    sitOrder: (restart, r) => (restart === 0 ? shuffle(input.drawSeed + r, identity) : shuffle(derivedSeed([SIT, input.drawSeed, restart, r]), identity)),
+    candidateOrder: (restart, r) => shuffle(derivedSeed([SEARCH, input.drawSeed, restart, r]), identity),
+    fixedRound: () => undefined,
+  });
 }
 
 /** Seatings over ids → rounds fromRound.., with `partner_repeat` counted from history and the rounds before. */
@@ -167,11 +423,19 @@ function toRounds(seatings: readonly Seating<EntrantId>[], fromRound: number, hi
   });
 }
 
+/** Index seatings → id seatings, index i read as label[i]. */
+const relabel = (seatings: readonly Seating<number>[], label: readonly EntrantId[]): Seating<EntrantId>[] =>
+  seatings.map((s) => ({
+    tables: s.tables.map(([a, b, c, d]) => [label[a]!, label[b]!, label[c]!, label[d]!] as const),
+    sitters: s.sitters.map((i) => label[i]!),
+  }));
+
 /**
- * Draw americano rounds fromRound..toRound for the present field (W7a, RB7-A1–A12, B1–B10). A fresh input (empty
- * history, fromRound 1, every rotation 0) is a seed-free index schedule relabelled by shuffle(drawSeed, sorted ids):
- * the exact whist tables when n ∈ EXACT_WHIST_SIZES and courtCount ≥ ⌊n/4⌋, then the heuristic. Any other input runs
- * the seeded heuristic over sorted ids; `sitOuts` are never ignored.
+ * Draw americano rounds fromRound..toRound for the present field (W7a, RB7-A1–A12, B1–B10, O6, O8, O9). A fresh input
+ * (empty history, fromRound 1, every rotation 0) is a seed-free index schedule relabelled by shuffle(drawSeed, sorted
+ * ids): the exact whist tables when n ∈ EXACT_WHIST_SIZES and courtCount ≥ ⌊n/4⌋, then the fewest-repeats search. Any
+ * other input runs the fewest-repeats search over sorted ids, seeded, counting from `history`; `sitOuts` are never
+ * ignored. Cost is linear in the rounds drawn.
  *
  * @throws EngineError CONFIG_INVALID `{ reason, … }`, checked in this order: "draw_seed_invalid" { drawSeed },
  *   "duplicate_player" { playerId }, "americano_needs_four" { players }, "americano_field_cap" { players, max },
@@ -182,16 +446,10 @@ export function redrawAmericano(input: AmericanoRedrawInput): AmericanoRound[] {
   const ids = validated(input);
   const fresh = input.history.length === 0 && input.fromRound === 1 && ids.every((id) => (input.sitOuts.get(id) ?? 0) === 0);
   if (fresh) {
-    const label = shuffle(input.drawSeed, ids);
-    const seatings = freshIndexSeatings(ids.length, input.courtCount, input.toRound).map(
-      (s): Seating<EntrantId> => ({
-        tables: s.tables.map(([a, b, c, d]) => [label[a]!, label[b]!, label[c]!, label[d]!] as const),
-        sitters: s.sitters.map((i) => label[i]!),
-      }),
-    );
-    return toRounds(seatings, 1, []);
+    const cStar = Math.min(input.courtCount, Math.floor(ids.length / 4));
+    return toRounds(relabel(freshIndexSeatings(ids.length, cStar, input.toRound), shuffle(input.drawSeed, ids)), 1, []);
   }
-  return toRounds(seededSeatings(ids, input), input.fromRound, input.history);
+  return toRounds(relabel(seededIndexSeatings(ids, input), ids), input.fromRound, input.history);
 }
 
 /** Americano: all R rounds upfront, a fresh draw (≡ redrawAmericano from round 1 with no history and no sit-outs). */
