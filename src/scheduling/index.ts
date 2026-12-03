@@ -35,6 +35,8 @@ export * from "./calendar.ts";
 export * from "./constraints.ts";
 export * from "./report.ts";
 export * from "./americano.ts";
+// W7a: the one order for the americano/mexicano table and the mexicano draw (credited points in tenths, shared ranks).
+export * from "./americano-order.ts";
 export * from "./feedgraph.ts";
 export * from "./bracket-layout.ts";
 export * from "./participants.ts";

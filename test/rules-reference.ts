@@ -93,7 +93,6 @@ export const AWAITING_PROOF: ReadonlyMap<string, string> = new Map<string, strin
   ["X-AM-5", "W7a engine PR"],
   ["X-AM-6", "W7a engine PR"],
   ["X-AM-7", "W7a engine PR"],
-  ["X-AM-8", "W7a engine PR"],
   ["X-AM-9", "W7a engine PR"],
   ["X-AM-10", "W7a engine PR"],
   ["X-AM-11", "W7a engine PR"],
