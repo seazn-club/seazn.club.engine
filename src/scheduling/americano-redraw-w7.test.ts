@@ -1,6 +1,6 @@
 // W7a americano: the redraw from history — design §5.2, §5.7, call 23 (OWNER 314, 321); rulebook RB7-A8, A12, B1, B9,
 // B10, E13, O6, O8, O9; §12 rows "late arrival before round 4 of 7", "early leaver after round 5"; rows X-AM-7, X-AM-5
-// (americano half; its entry stays until T6, pre-flight F1/F3). Expected values come from the rulebook and the history the
+// (americano half; proved at T6 with the T4 and T6 files, pre-flight F1/F3). Expected values come from the rulebook and the history the
 // test builds, counted by the testkit's checkers from the returned rounds, never from americano.ts:
 //   - a redraw draws only rounds fromRound..toRound (A12, O6); a player not in `players` is never named, nobody sits
 //     twice in a round (O9); the present field's rotation spread never widens past max(before, 1) (B1);

@@ -151,6 +151,19 @@ describe("X-MX-3 court pairing: 1+4 v 2+3, then the fallback shapes", () => {
     expect(r.warnings).toEqual(["partner_repeat"]);
   });
 
+  it("X-MX-2 RB7-L1 RB7-M2 RB7-B5: the order includes the bye credit — 'none' seats a+d v c+b, 'average' seats b+d v a+c", () => {
+    const rows = [
+      row("a", { pointsWon: 30, gamesPlayed: 2 }),
+      row("b", { pointsWon: 20, gamesPlayed: 1, byes: 1 }),
+      row("c", { pointsWon: 25, gamesPlayed: 1 }),
+      row("d", { pointsWon: 10, gamesPlayed: 1 }),
+    ];
+    // 'none' (RB7-B4): points a 30, c 25, b 20, d 10 → places a, c, b, d → M3: p1+p4 v p2+p3 = a+d v c+b
+    expect(court(draw({ rows, credit: "none" }), 1)).toEqual({ team1: ["a", "d"], team2: ["c", "b"] });
+    // 'average' (RB7-B5): b's credit = 1 bye × 20/1 = 20 → 40; a 30 + 0, c 25, d 10 → places b, a, c, d → b+d v a+c
+    expect(court(draw({ rows, credit: "average" }), 1)).toEqual({ team1: ["b", "d"], team2: ["a", "c"] });
+  });
+
   it("X-MX-3 RB7-M3 (moved from formats-ext.test.ts): 1+4 v 2+3 from the current standings", () => {
     const rows = [row("d", { pointsWon: 1 }), row("a", { pointsWon: 10 }), row("b", { pointsWon: 8 }), row("c", { pointsWon: 5 })];
     expect(draw({ rows }).matches[0]).toMatchObject({ team1: ["a", "d"], team2: ["b", "c"] });
@@ -273,6 +286,13 @@ describe("X-MX-1 round 1, determinism and permutation invariance", () => {
     expect(court(r, 2)).toEqual({ team1: [o[4], o[7]], team2: [o[5], o[6]] });
     expect(draw({ roundNo: 1, rows: zeros, courtCount: 2, drawSeed: 7 })).toEqual(r);
     expect(draw({ roundNo: 1, rows: zeros, courtCount: 2, drawSeed: 1 })).not.toEqual(draw({ roundNo: 1, rows: zeros, courtCount: 2, drawSeed: 2 }));
+  });
+
+  it("X-MX-1 RB7-M1 (plan's call): two players typed the same seed → equal seeds go by playerId", () => {
+    const rows = ["a", "b", "c", "d"].map((id) => row(id));
+    // seeds d 1, b 1, c 2, a 2 → seed 1: b, d (by id); seed 2: a, c (by id) → places b, d, a, c → b+c v d+a
+    const r = draw({ roundNo: 1, rows, seeds: new Map([["d", 1], ["c", 2], ["b", 1], ["a", 2]]) });
+    expect(court(r, 1)).toEqual({ team1: ["b", "c"], team2: ["d", "a"] });
   });
 
   it("X-MX-1 RB7-M1 (plan's call): partial seeds → the seeded by seed first, the rest by shuffle(drawSeed, their sorted ids)", () => {
