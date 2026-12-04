@@ -33,6 +33,7 @@ import {
   admitsLineupEvents,
   deciderPending,
   foldMatchWithStoppage,
+  forfeitAdmission,
   isKernelOwnedEventType,
   kernelOwnsEvent,
   outcomeOf,
@@ -42,7 +43,7 @@ import {
   type EventEnvelope,
 } from "./events.ts";
 import { matchEndFacts, pendingEndingSanction } from "./sanction-ending.ts";
-import { FORFEIT_REASONS, type MatchOutcome } from "./types.ts";
+import { FORFEIT_REASONS, StageKind, type MatchOutcome } from "./types.ts";
 
 // ------------------------------------------------------------------------------------------------------------ helpers
 
@@ -257,9 +258,17 @@ describe("X-AM-11 designer's call 25 (I7): Time only on a timed match of a sport
       const replayed = fold(m, untimed, [...s.lead.events, TIME]);
       expect(replayed.timeCall, m.key).toMatchObject(s.lead.points);
       expect(outcomeOf(m as never, replayed), m.key).toEqual(winBy(AM_HOME, AM_AWAY));
-      // and generic win_loss on replay likewise: the cfg-derived refusals are the write path's only
     });
     expect(n).toBe(5);
+    // and generic win_loss likewise (review m5): its refusal (time_called_unsupported) is cfg-derived, the write path's only, so
+    // a Time recorded while the cfg was `score` and replayed under win_loss still folds — 0–0 here, a draw (RB7-T4)
+    const generic = builtinModules.find((m) => m.key === "generic")!;
+    const winLoss = generic.configSchema.parse({ resultMode: "win_loss", allowDraws: true, timed: true });
+    const ledgerOf: Ev[] = [{ type: "core.start", payload: {} }, TIME];
+    const replayed = fold(generic, winLoss, ledgerOf);
+    expect(replayed.timeCall).toMatchObject({ home: 0, away: 0 });
+    expect(outcomeOf(generic as never, replayed)).toEqual(DRAW);
+    expect(dataOf(refusal(() => write(generic, winLoss, ledgerOf))).reason, "the write path refuses the same ledger").toBe("time_called_unsupported");
   });
 
   it("X-AM-11 (plan's call) Time over an active abandon is refused: an abandoned match is not a timed result (5)", () => {
@@ -450,6 +459,81 @@ describe("X-AM-11 the readers of a fold read the time call (I6)", () => {
         const summary = summaryOf(m as never, folded);
         expect(summary, `${m.key} ${end}: the module's own summary of the played state, decided`).toEqual(m.summary({ ...(folded.state as object), outcome: want }));
         expect(summary.perSide.map((p) => p.entrantId), `${m.key} ${end}`).toEqual([AM_HOME, AM_AWAY]);
+        cases++;
+      }
+    });
+    expect(n).toBe(5);
+    expect(cases).toBe(10);
+  });
+});
+
+// ----------------------------------------------------------------------------------------- fix round 1 (review C1, C2, m3, m6)
+
+describe("X-AM-11 the table ranks a Time's result in every stage kind (review C2)", () => {
+  it("X-AM-11 X-DR-1 standingsDelta ranks a time-called win (won 1 / lost 1) and a time-called draw (drawn 1 each) in every stage kind, for each sport with an americano points entry; supportsDraws is unchanged (5 × 2 × stage kinds)", () => {
+    const kinds = StageKind.options;
+    let checked = 0;
+    const n = eachDeclaring((m, s) => {
+      const cfg = timedCfg(m, s.rules);
+      for (const [end, before] of timedEnds(s)) {
+        const folded = write(m, cfg, before);
+        const outcome = outcomeOf(m as never, folded)!;
+        for (const kind of kinds) {
+          const [home, away] = m.standingsDelta(outcome, cfg, { kind }, folded.state);
+          expect([home.entrantId, away.entrantId], `${m.key} ${end} ${kind}`).toEqual([AM_HOME, AM_AWAY]);
+          expect([home.played, away.played], `${m.key} ${end} ${kind}`).toEqual([1, 1]);
+          const wdl = (d: typeof home) => [d.won, d.drawn, d.lost];
+          if (end === "level") expect([wdl(home), wdl(away)], `${m.key} ${end} ${kind}`).toEqual([[0, 1, 0], [0, 1, 0]]);
+          else expect([wdl(home), wdl(away)], `${m.key} ${end} ${kind}`).toEqual([[1, 0, 0], [0, 0, 1]]);
+          checked++;
+        }
+      }
+    });
+    expect(n).toBe(5);
+    expect(checked).toBe(5 * 2 * kinds.length);
+    // an ordinary draw is still refused where the sport stands none and declares no points entry: volleyball (set kernel)
+    const volleyball = builtinModules.find((m) => m.key === "volleyball")!;
+    const vcfg = volleyball.configSchema.parse({});
+    const vstate = fold(volleyball, vcfg, [{ type: "core.start", payload: {} }]).state;
+    expect(() => volleyball.standingsDelta(DRAW, vcfg as never, { kind: "league" } as never, vstate as never)).toThrow(/cannot rank outcome "draw"/);
+    expect(volleyball.supportsDraws(vcfg as never, "league")).toBe(false);
+  });
+});
+
+describe("X-AM-11 readers take an absent timeCall as no Time (review m3)", () => {
+  it("X-AM-11 outcomeOf, summaryOf and matchEndFacts answer the same for timeCall undefined as for null (5)", () => {
+    const n = eachDeclaring((m, s) => {
+      const events = [...s.lead.events];
+      const folded = write(m, timedCfg(m, s.rules), events);
+      const asNull = { ...folded, timeCall: null };
+      const asUndefined = { ...folded, timeCall: undefined } as unknown as typeof asNull;
+      expect(outcomeOf(m as never, asUndefined), m.key).toEqual(outcomeOf(m as never, asNull));
+      expect(summaryOf(m as never, asUndefined), m.key).toEqual(summaryOf(m as never, asNull));
+      expect(matchEndFacts(m as never, asUndefined, ledger(events)), m.key).toEqual(matchEndFacts(m as never, asNull, ledger(events)));
+      expect(matchEndFacts(m as never, asNull, ledger(events)).decided, `${m.key}: live`).toBe(false);
+    });
+    expect(n).toBe(5);
+  });
+});
+
+describe("X-AM-11 the forfeit dialog offers nothing after Time (review m6)", () => {
+  it("X-AM-11 forfeitAdmission with timeCalled answers over, no reason, no double walkover; without it the module's live phase still offers forfeits, each of which the fold then refuses time_called_final (5 × 2)", () => {
+    let cases = 0;
+    const n = eachDeclaring((m, s) => {
+      const cfg = timedCfg(m, s.rules);
+      for (const [end, before] of timedEnds(s)) {
+        const folded = write(m, cfg, before);
+        const facts = { playRecorded: true };
+        expect(forfeitAdmission(m as never, folded.state, { ...facts, timeCalled: true }), `${m.key} ${end}`).toEqual({ phase: "over", reasons: [], both: false });
+        // the module never saw the Time: without the fact its own phase is live and offers what the guard refuses
+        const unaware = forfeitAdmission(m as never, folded.state, facts);
+        expect(unaware.reasons.length, `${m.key} ${end}: the module alone offers a forfeit`).toBeGreaterThan(0);
+        for (const reason of unaware.reasons) {
+          const e = refusedAfter(m, cfg, before, { type: "core.forfeit", payload: { by: AM_AWAY, reason } });
+          expect(`${e.code}:${String(dataOf(e).reason)}`, `${m.key} ${end} ${reason}`).toBe("ALREADY_DECIDED:time_called_final");
+        }
+        // absent reads as no Time: the same answer as the module alone
+        expect(forfeitAdmission(m as never, folded.state, { ...facts, timeCalled: false }), `${m.key} ${end}`).toEqual(unaware);
         cases++;
       }
     });

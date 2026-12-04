@@ -272,12 +272,14 @@ function seedsFor(module: AnySportModule, cfg: unknown, lineups: LineupPair): nu
 }
 
 /** The standings deltas of a decided match, per stage kind, as the corpus records them: null while undecided and for a draw
- *  a stage kind does not allow. Format 1 feeds the MODULE's outcome, format 2 the effective one. */
-function deltasOf(module: AnySportModule, cfg: unknown, outcome: MatchOutcome | null, finalState: unknown): Record<string, unknown> {
+ *  a stage kind does not allow. Format 1 feeds the MODULE's outcome, format 2 the effective one. `timeCalled` (REQUIRED, W7a
+ *  X-AM-11): the draw is a Time's, which every sport with an americano points entry ranks whatever its `supportsDraws` says
+ *  (a time-called draw stands in a stage that stands no draw of the sport's own), so its delta is recorded, never null. */
+function deltasOf(module: AnySportModule, cfg: unknown, outcome: MatchOutcome | null, finalState: unknown, timeCalled: boolean): Record<string, unknown> {
   const deltas: Record<string, unknown> = {};
   for (const ctx of STAGE_CTXS) {
     deltas[ctx.kind] =
-      outcome === null || (outcome.kind === "draw" && !module.supportsDraws(cfg, ctx.kind))
+      outcome === null || (outcome.kind === "draw" && !timeCalled && !module.supportsDraws(cfg, ctx.kind))
         ? null
         : module.standingsDelta(outcome, cfg, ctx, finalState);
   }
@@ -326,7 +328,8 @@ export function recomputeStream(
     states,
     outcome: JSON.stringify(outcome ?? null),
     summary: JSON.stringify(module.summary(finalState)),
-    deltas: JSON.stringify(deltasOf(module, cfg, outcome, finalState)),
+    // the module's own outcome: it never saw a Time
+    deltas: JSON.stringify(deltasOf(module, cfg, outcome, finalState, false)),
   };
 }
 
@@ -354,7 +357,7 @@ export function recomputeKernel(
     states: folds.map((folded) => JSON.stringify(folded.state)),
     outcome: JSON.stringify(outcome ?? null),
     summary: JSON.stringify(summary),
-    deltas: JSON.stringify(deltasOf(module, cfg, outcome, final.state)),
+    deltas: JSON.stringify(deltasOf(module, cfg, outcome, final.state, final.timeCall != null)),
     summaries: summaryDigests(module, folds, textDigest),
     overlay: compactOverlay(dense),
     dense,

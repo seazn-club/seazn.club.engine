@@ -594,8 +594,8 @@ describe("rebaselineCorpus keeps the corpus's format", () => {
     expect(settles, "a settle story per sport at least").toBeGreaterThanOrEqual(builtinModules.length);
     expect(expunges, "one per award+expunge story in the branch table").toBe(BRANCH_STORIES.filter((story) => story.id.endsWith(".award_expunge")).length);
     expect(expunges).toBeGreaterThan(0);
-    expect(timeCalls, "one per time-called story in the branch table").toBe(BRANCH_STORIES.filter((story) => story.id.endsWith(".time_called_level")).length);
-    expect(timeCalls).toBe(5);
+    expect(timeCalls, "one per time-called story in the branch table, draw and win").toBe(BRANCH_STORIES.filter((story) => story.key === "timed").length);
+    expect(timeCalls).toBe(10);
     expect(aside).toBe(settles + expunges + timeCalls);
   }, sweepBudget("probe"));
 

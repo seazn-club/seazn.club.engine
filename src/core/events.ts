@@ -188,6 +188,10 @@ export interface FoldedOutcomeFacts<State> {
   readonly timeCall: TimeCall | null;
 }
 
+/** W7a X-AM-11 — the win method a time-called win carries (`timeCallOutcome`). The kernel writes it for every sport with an
+ *  americano points entry, so each of those declares it, decided in regulation (`winMethodTable`'s `americano` argument). */
+export const TIME_CALLED_METHOD = "time_called";
+
 /** RB7-T2/T3 (X-DR-1): the result a Time leaves — the side ahead on the score played wins, level is a draw (0–0 too, RB7-T4). */
 function timeCallOutcome(t: TimeCall): MatchOutcome {
   if (t.home === t.away) return { kind: "draw" };
@@ -196,7 +200,7 @@ function timeCallOutcome(t: TimeCall): MatchOutcome {
     kind: "win",
     winner: homeAhead ? t.entrants.home : t.entrants.away,
     loser: homeAhead ? t.entrants.away : t.entrants.home,
-    method: "time_called",
+    method: TIME_CALLED_METHOD,
   };
 }
 
@@ -256,7 +260,8 @@ export function outcomeOf<Cfg, State>(
   if (s !== null) return { kind: "win", winner: s.winner, loser: s.loser, method: settledMethod(s.method) };
   const w = folded.levelWithdrawal;
   if (w != null) return { kind: "award", winner: w.winner, loser: w.loser, reason: "withdrew" };
-  if (folded.timeCall !== null) return timeCallOutcome(folded.timeCall);
+  // `!= null`: the field is required, but a hand-built facts object from an older caller (JS, a cast) reads as no Time.
+  if (folded.timeCall != null) return timeCallOutcome(folded.timeCall);
   return module.outcome(folded.state);
 }
 
@@ -278,7 +283,7 @@ export function summaryOf<State>(
   module: { summary(state: State): ScoreSummary; outcome(state: State): MatchOutcome | null },
   folded: FoldedOutcomeFacts<State>,
 ): ScoreSummary {
-  if (folded.levelWithdrawal == null && folded.timeCall === null) return module.summary(folded.state);
+  if (folded.levelWithdrawal == null && folded.timeCall == null) return module.summary(folded.state);
   const state: unknown = folded.state;
   if (typeof state !== "object" || state === null || !("outcome" in state)) {
     throw new Error("summaryOf: the module's state has no `outcome` field, so a withdrawal over its level result or a time call cannot be shown");
@@ -502,8 +507,11 @@ function doubleWalkoverAdmitted(phase: Exclude<ForfeitPhase, "over">, allowed: r
 export function forfeitAdmission<State>(
   module: { forfeitPhase(state: State): ForfeitPhase; walkoverPhases?: readonly ForfeitPhase[] },
   state: State,
-  facts: { readonly playRecorded: boolean },
+  facts: { readonly playRecorded: boolean; readonly timeCalled?: boolean },
 ): { phase: ForfeitPhase; reasons: ForfeitReason[]; both: boolean } {
+  // W7a (design §10 call 26): an active Time is final, so the fold refuses every forfeit after it (time_called_final). The
+  // module never saw the Time and still reads its own phase as live, so this fact (absent = no Time) answers "over" first.
+  if (facts.timeCalled === true) return { phase: "over", reasons: [], both: false };
   const phase = module.forfeitPhase(state);
   if (phase === "over") return { phase, reasons: [], both: false };
   const reasons = forfeitReasonsAllowed(phase, module.walkoverPhases ?? DEFAULT_WALKOVER_PHASES, facts.playRecorded);

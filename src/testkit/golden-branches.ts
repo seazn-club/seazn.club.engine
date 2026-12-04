@@ -378,6 +378,20 @@ function reachesTimeCalledLevel(r: Recorded): string | null {
   return null;
 }
 
+/** W7a X-AM-11 fix round 1 (review C1): a timed match whose Time stands on a score one side LEADS: a win, method `time_called`,
+ *  which the kernel writes and the module never does. Recorded so the corpus pins the win's outcome and its standings deltas
+ *  (each declaring sport declares the method, decided in regulation). */
+function reachesTimeCalledWin(r: Recorded): string | null {
+  if (obj(r.raw).timed !== true) return "its config is not timed";
+  if (lastEvent(r)?.type !== "core.time_called") return "the ledger does not end on a core.time_called";
+  const played = replay(r, r.raw);
+  if (typeof played === "string") return played;
+  const t = played.timeCall;
+  if (t === null) return "the fold holds no time call";
+  if (t.home === t.away) return `the time call is level (${t.home}–${t.away}), not a win`;
+  return null;
+}
+
 // ----------------------------------------------------------------------------------------------------------- builders
 
 interface BuildCtx {
@@ -499,6 +513,29 @@ function timeCalledLevel(c: BuildCtx): GoldenEvent[] | null {
     const time = played.length;
     return [...played, ev("core.time_called"), { type: "core.void", payload: {}, voids: `e-${time}` }, ev("core.time_called")];
   });
+}
+/** The time-called-win ledger: played until one side leads on points, then Time. */
+function timeCalledWin(c: BuildCtx): GoldenEvent[] | null {
+  return shortest(c, reachesTimeCalledWin, (seed) => {
+    const played = playUntil(c, seed, (state) => {
+      const p = timePoints(c, state);
+      return p.home !== p.away;
+    });
+    return played === null ? null : [...played, ev("core.time_called")];
+  });
+}
+/** One time-called-win story per sport with an americano points entry (W7a T8 fix round 1; X-AM-11, review C1). */
+function timeCalledWinStory(sport: string, n: number, raw: Record<string, unknown>): BranchStory {
+  return {
+    id: `${sport}.time_called_win`,
+    sport,
+    key: "timed",
+    seed: BRANCH_SEED_BASE + n,
+    config: { name: "timed", raw },
+    what: "a timed americano/mexicano match whose Time finds one side ahead: a win, method time_called, decided in regulation (X-AM-11; RB7-T2)",
+    reached: reachesTimeCalledWin,
+    build: timeCalledWin,
+  };
 }
 /** One time-called-level story per sport with an americano points entry (W7a T8; X-AM-11). */
 function timeCalledLevelStory(sport: string, n: number, raw: Record<string, unknown>): BranchStory {
@@ -876,6 +913,12 @@ export const BRANCH_STORIES: readonly BranchStory[] = [
   timeCalledLevelStory("generic", 22, { resultMode: "score", allowDraws: true, timed: true }),
   timeCalledLevelStory("tabletennis", 23, { timed: true }),
   timeCalledLevelStory("tennis", 24, { timed: true }),
+  // W7a T8 fix round 1 (review C1): the time-called WIN of each, so the corpus records its method and standings deltas.
+  timeCalledWinStory("badminton", 25, { timed: true }),
+  timeCalledWinStory("carrom", 26, { timed: true }),
+  timeCalledWinStory("generic", 27, { resultMode: "score", allowDraws: true, timed: true }),
+  timeCalledWinStory("tabletennis", 28, { timed: true }),
+  timeCalledWinStory("tennis", 29, { timed: true }),
 ];
 
 // ------------------------------------------------------------------------------------------------------------- driver

@@ -815,7 +815,7 @@ export const generic: SportModule<GenericCfg, GenericEv, GenericState> = {
   },
   // W2d (spec §5.2; X-PT-2) — one win method, in regulation; a draw only where the organiser allows one, in a table
   // (`supportsDraws`).
-  ...winMethodTable("generic", { regulation: "regulation" }),
+  ...winMethodTable("generic", { regulation: "regulation" }, GENERIC_AMERICANO),
   reachableDecidedIn: () => new Set<DecidedIn>(["regulation"]),
   reachableResultKinds: (cfg, stage) => new Set<"draw" | "tie" | "noResult">(generic.supportsDraws(cfg, stage) ? ["draw"] : []),
   shootoutAs: "result",

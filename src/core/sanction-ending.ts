@@ -121,7 +121,7 @@ export function matchEndFacts<State>(
   events: readonly SanctionLedgerRow[],
 ): MatchEndFacts {
   return {
-    decided: module.outcome(folded.state) !== null || folded.settlement !== null || folded.timeCall !== null,
+    decided: module.outcome(folded.state) !== null || folded.settlement !== null || folded.timeCall != null,
     abandonActive: liveRows(events).some((e) => e.type === "core.abandon"),
   };
 }

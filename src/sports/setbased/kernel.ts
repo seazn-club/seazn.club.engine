@@ -2793,8 +2793,16 @@ export function makeSetBasedModule(
           const at = (side: Side): StandingsDelta => ({ ...build(side, 0, 1, 0), metrics: creditedMetrics(sideMetrics(state, side), credit, side) });
           return [at("home"), at("away")];
         }
-        // Set-based sports always produce a winner (§3.3 supportsDraws = false);
-        // abandon leaves the outcome null, so no draw/tie/no_result reaches here.
+        case "draw":
+          // W7a (X-AM-11; X-DR-1 as amended, ruling 312) — this sport never ends level by play (`supportsDraws` stays false)
+          // and a settle names a winner, so the one draw that reaches here is a Time called at a level score, which only a
+          // sport with an americano points entry admits. Ranked as carrom and generic rank a draw: played 1, drawn 1, the
+          // metrics as played. It pays 0 each: the table's points price a decided match only, and an americano/mexicano
+          // table pays the pair's americano points (`americanoPairPoints`), not these.
+          if (preset.americano === undefined) invalid(`set-based module cannot rank outcome "${outcome.kind}"`);
+          return [{ ...build("home", 0, 0, 0), drawn: 1 }, { ...build("away", 0, 0, 0), drawn: 1 }];
+        // Set-based sports always produce a winner by play (§3.3 supportsDraws = false); abandon leaves the outcome null,
+        // so no tie or no_result reaches here, and a draw only from a Time (above).
         default:
           invalid(`set-based module cannot rank outcome "${outcome.kind}"`);
       }
@@ -2807,8 +2815,9 @@ export function makeSetBasedModule(
     supportsDraws(_cfg, _stage: StageKind) {
       return false;
     },
-    // W2d (spec §5.2; X-PT-2) — a match is won on sets, in regulation, and never ends level (`supportsDraws` above).
-    ...winMethodTable(preset.key, { regulation: "regulation" }),
+    // W2d (spec §5.2; X-PT-2) — a match is won on sets, in regulation, and never ends level by play (`supportsDraws` above);
+    // W7a: a preset with an americano entry also declares the kernel's `time_called` win, in regulation.
+    ...winMethodTable(preset.key, { regulation: "regulation" }, preset.americano),
     reachableDecidedIn: () => new Set<DecidedIn>(["regulation"]),
     reachableResultKinds: () => new Set<"draw" | "tie" | "noResult">(),
     // The table pays by set score (`pointsMap`): the winner's majority of `bestOf` against each losing count below it.

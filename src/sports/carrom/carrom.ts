@@ -1167,7 +1167,7 @@ export const carrom: SportModule<CarromCfg, CarromEv, CarromState> = {
   canEndLevel: (cfg) => cfg.tieBoard === "draw",
   // W2d (spec §5.2; X-PT-2) — one win method: the extra board is a regulation result. A draw only under the 'draw' tie
   // board, in a table (`supportsDraws`).
-  ...winMethodTable("carrom", { regulation: "regulation" }),
+  ...winMethodTable("carrom", { regulation: "regulation" }, CARROM_AMERICANO),
   reachableDecidedIn: () => new Set<DecidedIn>(["regulation"]),
   reachableResultKinds: (cfg, stage) => new Set<"draw" | "tie" | "noResult">(carrom.supportsDraws(cfg, stage) ? ["draw"] : []),
   shootoutAs: "result",
