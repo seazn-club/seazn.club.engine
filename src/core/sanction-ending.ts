@@ -112,15 +112,16 @@ export function lastLiveEvent(events: readonly SanctionLedgerRow[]): SanctionLed
 }
 
 /** `MatchEndFacts` for a caller outside the fold (the route, the pad), from the folded result and the ledger it folded:
- *  decided exactly as the fold decides (the module's outcome, or a settle), and an abandon active when a live
+ *  decided exactly as the fold decides (the module's outcome, a settle, or W7a's Time — REQUIRED, I6: the module never
+ *  sees a Time, so a caller that forgot it would read a time-called match as live), and an abandon active when a live
  *  `core.abandon` is in the ledger. */
 export function matchEndFacts<State>(
   module: { outcome(state: State): MatchOutcome | null },
-  folded: { readonly state: State; readonly settlement: object | null },
+  folded: { readonly state: State; readonly settlement: object | null; readonly timeCall: object | null },
   events: readonly SanctionLedgerRow[],
 ): MatchEndFacts {
   return {
-    decided: module.outcome(folded.state) !== null || folded.settlement !== null,
+    decided: module.outcome(folded.state) !== null || folded.settlement !== null || folded.timeCall != null,
     abandonActive: liveRows(events).some((e) => e.type === "core.abandon"),
   };
 }

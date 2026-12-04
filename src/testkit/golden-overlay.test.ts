@@ -64,7 +64,7 @@ const bareOf = (m: AnySportModule, raw: unknown, events: readonly GoldenEvent[])
 
 /** A dense overlay whose columns are all at the kernel default for `n` steps. */
 const flat = (n: number): DenseOverlay => ({
-  initial: { outcome: "null", stoppage: "null", settlement: "null", expunged: "false", levelWithdrawal: "null", decider: "false", squads: `"#aaaaaaaaaaaaaaaa"` },
+  initial: { outcome: "null", stoppage: "null", settlement: "null", expunged: "false", levelWithdrawal: "null", decider: "false", squads: `"#aaaaaaaaaaaaaaaa"`, timeCall: "null" },
   steps: Object.fromEntries(
     OVERLAY_COLUMNS.map((c) => [c, Array.from({ length: n }, () => (c === "expunged" ? "false" : c === "decider" ? "false" : c === "squads" ? `"#aaaaaaaaaaaaaaaa"` : "null"))]),
   ) as unknown as DenseOverlay["steps"],
@@ -231,6 +231,7 @@ describe("overlayTransitions — which kernel facts a recorded overlay SETS and 
         expunged: text(folded.expunged),
         levelWithdrawal: text(folded.levelWithdrawal),
         decider: text(deciderPending(module, folded)),
+        timeCall: text(folded.timeCall),
       };
       for (const [column, value] of Object.entries(STATIC_COLUMN_DEFAULTS)) {
         expect(real[column as keyof typeof real], `${key} ${column}`).toBe(value);
@@ -589,6 +590,7 @@ function independent(module: AnySportModule, raw: unknown, stream: GoldenStream)
     dense.levelWithdrawal.push(text(f.levelWithdrawal));
     dense.decider.push(text(deciderPending(module, f)));
     dense.squads.push(text(textDigest(text(f.squads))));
+    dense.timeCall.push(text(f.timeCall));
     summaries.push(textDigest(text(summaryOf(module, f))));
   }
   return { dense, summaries };
@@ -596,7 +598,7 @@ function independent(module: AnySportModule, raw: unknown, stream: GoldenStream)
 
 describe("recomputeStream format 2 over every committed stream (swept, counted)", () => {
   const totals = { streams: 0, steps: 0, changePoints: 0, interesting: 0, customLineups: 0, recorded: 0 };
-  const columnPoints: Record<OverlayColumn, number> = { outcome: 0, stoppage: 0, settlement: 0, expunged: 0, levelWithdrawal: 0, decider: 0, squads: 0 };
+  const columnPoints: Record<OverlayColumn, number> = { outcome: 0, stoppage: 0, settlement: 0, expunged: 0, levelWithdrawal: 0, decider: 0, squads: 0, timeCall: 0 };
   const sports = builtinModules.map((m) => m.key);
 
   for (const module of builtinModules) {
@@ -647,7 +649,7 @@ describe("recomputeStream format 2 over every committed stream (swept, counted)"
           customLineups++;
           const cfg = module.configSchema.parse(raw);
           const independentInitial = {
-            outcome: "null", stoppage: "null", settlement: "null", expunged: "false", levelWithdrawal: "null", decider: "false",
+            outcome: "null", stoppage: "null", settlement: "null", expunged: "false", levelWithdrawal: "null", decider: "false", timeCall: "null",
             squads: text(textDigest(text(initSquads(stream.lineups)))),
           } as const;
           expect(independentInitial.squads, `${module.key} ${stream.config}#${stream.seed}: precondition — the recorded sheets are not the default ones`).not.toBe(

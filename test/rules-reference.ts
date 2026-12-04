@@ -78,6 +78,15 @@ export const AWAITING_PROOF: ReadonlyMap<string, string> = new Map<string, strin
   // (W6 app PR A); proof owed (W6 app PR B)". Once PR A merges the first half goes (at the engine PR's T8 if PR A is in by then); the
   // close-out drops the rest. The W6 close-out deleted the last twelve (app PR B's X-DE-7, X-DE-8, X-DE-9, X-DE-13, X-DE-14, X-DE-15, X-CH-10,
   // X-LE-15, X-LE-16, X-LE-17, X-RB-2, X-TP-8): no W6 entry remains.
+  // W7a's rows (design 2026-12-03-format-matrix-w7-americano-mexicano-ladder-design.md §12, rulebook-W7-americano-mexicano-ladder.md;
+  // signed by seazn.club `_INDEX` rulings 307-329, recorded ahead of the code on ruling 321's "approve and record all rules", 274's
+  // pattern; 329 withdraws 324, so no variant is added): every W7a row is proved in the W7a engine PR, and none waits on an app PR
+  // (app PR A carries RB7 ids only). The proving commit deletes the entry, fills `proved by` and `enforced at` and drops the row's
+  // "not yet implemented (W7a engine PR)" citation note. Proving tasks (plan 2026-12-03-w7a-americano-mexicano-engine.md, pre-flight
+  // rulings F1-F4): X-AM-8 T2; X-AM-1, X-AM-2, X-AM-4, X-AM-6 T4; X-AM-3, X-AM-7, X-AM-12 T5; X-AM-5 titled in T4, T5 and T6, its
+  // entry deleted and all three files filled at T6 (an entry that stays keeps `proved by` empty); X-MX-1 to X-MX-5 T6; X-AM-9,
+  // X-AM-10 T7; X-AM-11 T8, whose commit also amends X-DR-1. The W7a release requires every W7a entry gone (W4 entries may remain):
+  // none remains.
 ]);
 
 /** Rule rows write every engine path as `packages/engine/...`, in the monorepo and in the engine's own repo alike: the prefix is

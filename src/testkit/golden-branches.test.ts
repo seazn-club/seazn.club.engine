@@ -69,7 +69,7 @@ const storyById = (id: string): BranchStory => {
 const byId = (id: string): Case => caseOf(storyById(id));
 
 describe("the branch table", () => {
-  it("names exactly the four opt-in branches W2c raised a major for by hand, then the six arms 16c recorded beside them (the award abandon's expunge and level arms, and the shoot-out's sudden death), then W2e's tennis set tie-break margin (summarised, then played) and the final-set tie-break's, the football and cricket epoch witnesses, then football's extraTimeSubs (F-R3), then the tennis toss's epoch witnesses (S2-7: after the Start, then before it), once each, in this order", () => {
+  it("names exactly the four opt-in branches W2c raised a major for by hand, then the six arms 16c recorded beside them (the award abandon's expunge and level arms, and the shoot-out's sudden death), then W2e's tennis set tie-break margin (summarised, then played) and the final-set tie-break's, the football and cricket epoch witnesses, then football's extraTimeSubs (F-R3), then the tennis toss's epoch witnesses (S2-7: after the Start, then before it), then W7a's time-called draws and wins (one each per sport with an americano points entry), once each, in this order", () => {
     expect(BRANCH_STORIES.map((s) => s.id)).toEqual([
       "football.shootoutAttempts",
       "hockey.q4_stands",
@@ -90,6 +90,16 @@ describe("the branch table", () => {
       "football.extraTimeSubs",
       "tennis.toss_away_serves",
       "tennis.toss_before_start",
+      "badminton.time_called_level",
+      "carrom.time_called_level",
+      "generic.time_called_level",
+      "tabletennis.time_called_level",
+      "tennis.time_called_level",
+      "badminton.time_called_win",
+      "carrom.time_called_win",
+      "generic.time_called_win",
+      "tabletennis.time_called_win",
+      "tennis.time_called_win",
     ]);
   });
 
@@ -107,7 +117,7 @@ describe("the branch table", () => {
       sports.add(story.sport);
     }
     expect(seen.size).toBe(BRANCH_STORIES.length);
-    expect(sports.size, "the five sports W2c raised, tennis (W2e) and cricket (S2-4, ruling 278)").toBe(7);
+    expect(sports.size, "the five sports W2c raised, tennis (W2e), cricket (S2-4, ruling 278), and badminton and table tennis (W7a's Time)").toBe(9);
     // BRANCH_SEED_BASE sits above every seed a generator walk can take (the coverage scan stops at 3000) - read from the corpora.
     let walks = 0;
     forEachSport(({ key }) => {
@@ -617,6 +627,16 @@ describe("each verdict has teeth: the stream passes, its counterfactuals do not"
     "cricket.mid_over_bowler_change": /caps no bowler's overs/,
     "tennis.toss_away_serves": /plays no match tie-break/,
     "tennis.toss_before_start": /plays no match tie-break/,
+    "badminton.time_called_level": /its config is not timed/,
+    "carrom.time_called_level": /its config is not timed/,
+    "generic.time_called_level": /its config is not timed/,
+    "tabletennis.time_called_level": /its config is not timed/,
+    "tennis.time_called_level": /its config is not timed/,
+    "badminton.time_called_win": /its config is not timed/,
+    "carrom.time_called_win": /its config is not timed/,
+    "generic.time_called_win": /its config is not timed/,
+    "tabletennis.time_called_win": /its config is not timed/,
+    "tennis.time_called_win": /its config is not timed/,
   };
   const DECIDER_GONE: Record<string, RegExp> = {
     "football.shootoutAttempts": /does not end in a shoot-out win/,
@@ -637,6 +657,16 @@ describe("each verdict has teeth: the stream passes, its counterfactuals do not"
     "cricket.mid_over_bowler_change": /no over split by a cricket\.bowler\.change has ended/,
     "tennis.toss_away_serves": /no match tie-break decides the match/,
     "tennis.toss_before_start": /no match tie-break decides the match/,
+    "badminton.time_called_level": /does not end on a core\.time_called/,
+    "carrom.time_called_level": /does not end on a core\.time_called/,
+    "generic.time_called_level": /does not end on a core\.time_called/,
+    "tabletennis.time_called_level": /does not end on a core\.time_called/,
+    "tennis.time_called_level": /does not end on a core\.time_called/,
+    "badminton.time_called_win": /does not end on a core\.time_called/,
+    "carrom.time_called_win": /does not end on a core\.time_called/,
+    "generic.time_called_win": /does not end on a core\.time_called/,
+    "tabletennis.time_called_win": /does not end on a core\.time_called/,
+    "tennis.time_called_win": /does not end on a core\.time_called/,
   };
   /** Counterfactuals every story has: the key gone, and the deciding event (the last one in every story) dropped. */
   const common = (c: Case): Counterfactual[] => [
@@ -836,6 +866,43 @@ describe("each verdict has teeth: the stream passes, its counterfactuals do not"
           ["the toss naming home", { ...c.recorded, events: [{ ...toss, payload: { serving: home } }, start, ...rest] }, /no tennis\.toss hands the first serve to away/],
         ];
       }
+      case "badminton.time_called_level":
+      case "carrom.time_called_level":
+      case "generic.time_called_level":
+      case "tabletennis.time_called_level":
+      case "tennis.time_called_level": {
+        // the play before the first Time, and the Time / void / Time the story ends on
+        const played = events.slice(0, -3);
+        const recall = (play: readonly GoldenEvent[]): GoldenEvent[] => [...play, events.at(-1)!, { type: "core.void", payload: {}, voids: `e-${play.length}` }, events.at(-1)!];
+        // the longest prefix of the play at which the score is NOT level (read off an independent fold, not the verdict)
+        let lead: GoldenEvent[] | null = null;
+        for (let k = played.length - 1; k >= 1 && lead === null; k--) {
+          const t = fold(c.module, c.raw, recall(played.slice(0, k))).folded.timeCall;
+          if (t !== null && t.home !== t.away) lead = recall(played.slice(0, k));
+        }
+        if (lead === null) throw new Error(`${c.story.id}: no prefix of its play leads`);
+        return [
+          // one Time and no void: the corpus would never see the time call cleared
+          ["a single Time, never voided", { ...c.recorded, events: events.slice(0, -2) }, /no Time is voided and called again/],
+          // Time at the Start: a draw (RB7-T4), but on no points played
+          ["the Time called at 0–0", { ...c.recorded, events: recall(played.slice(0, 1)) }, /level at 0–0/],
+          // a leader at Time is a win on points (RB7-T2), not the draw the story pins
+          ["a leader at the recalled Time", { ...c.recorded, events: lead }, /is not level/],
+        ];
+      }
+      case "badminton.time_called_win":
+      case "carrom.time_called_win":
+      case "generic.time_called_win":
+      case "tabletennis.time_called_win":
+      case "tennis.time_called_win":
+        return [
+          // the Time at the Start: 0–0 is a draw (RB7-T4), not a win
+          ["the Time called at the Start", { ...c.recorded, events: [events[0]!, last] }, /is level \(0–0\)/],
+          // the level story's ledger: the recalled Time finds the score level
+          ["the level story's ledger", { ...c.recorded, events: byId(`${c.story.sport}.time_called_level`).stream.events }, /is level/],
+          // the Time voided: the match is live again, and the ledger ends on the void
+          ["the Time voided", { ...c.recorded, events: [...events, { type: "core.void", payload: {}, voids: `e-${events.length - 1}` }] }, /does not end on a core\.time_called/],
+        ];
       default:
         throw new Error(`${c.story.id}: no counterfactuals declared for this story`);
     }
@@ -950,6 +1017,69 @@ describe("extendBranches - the append path", () => {
     expect(dry.stillMissing).toEqual(["football.award_expunge"]);
     expect(dry.corpus.streams.length).toBe(base.streams.length);
     expect(() => extendBranches(football, base, [{ ...story, build: () => [{ type: "core.start", payload: {} }] }])).toThrow(/does not reach its branch/);
+  });
+  // W7a T8: the epoch bumps of badminton, carrom, generic, tabletennis and tennis are for core.time_called (X-AM-11), which no
+  // generator walk writes; these streams are its witnesses. Read off independent folds of the recorded stream, never the verdict.
+  it("X-AM-11 X-DR-1 <sport>.time_called_level: the first Time stood, its void reopened play, and the recalled Time stands on a level score played: a draw by outcomeOf the module never held; a replay under a cfg that lost `timed` folds the same draw, and a write under it refuses the Time (5)", () => {
+    let sports = 0;
+    for (const c of allCases().filter((k) => k.story.id.endsWith(".time_called_level"))) {
+      const events = c.stream.events;
+      expect(events.at(-1)!.type, c.story.id).toBe("core.time_called");
+      const firstTime = events.length - 3;
+      expect(events[firstTime + 1], c.story.id).toMatchObject({ type: "core.void", voids: `e-${firstTime}` });
+      const first = fold(c.module, c.raw, events.slice(0, firstTime + 1)).folded;
+      expect(first.timeCall, `${c.story.id}: the first Time stood`).not.toBeNull();
+      const reopened = fold(c.module, c.raw, events.slice(0, firstTime + 2)).folded;
+      expect(reopened.timeCall, `${c.story.id}: the void reopened play`).toBeNull();
+      expect(outcomeOf(c.module as never, reopened), c.story.id).toBeNull();
+      const { folded } = fold(c.module, c.raw, events);
+      const points = c.module.americano!.pointsWon(folded.state);
+      expect(folded.timeCall, c.story.id).toMatchObject({ home: points.home, away: points.away });
+      expect(points.home, `${c.story.id}: level`).toBe(points.away);
+      expect(points.home, `${c.story.id}: on points played`).toBeGreaterThanOrEqual(1);
+      expect(c.module.outcome(folded.state as never), `${c.story.id}: the module never saw the Time`).toBeNull();
+      expect(outcomeOf(c.module as never, folded), c.story.id).toEqual({ kind: "draw" });
+      expect(outcomeOf(c.module as never, fold(c.module, without(c.raw, "timed"), events, undefined, false).folded), `${c.story.id}: replay`).toEqual({ kind: "draw" });
+      let refused: unknown;
+      try {
+        fold(c.module, without(c.raw, "timed"), events);
+      } catch (error) {
+        refused = error;
+      }
+      expect(EngineError.is(refused, "INVALID_EVENT"), c.story.id).toBe(true);
+      expect((refused as EngineError).data, c.story.id).toMatchObject({ reason: "time_called_not_timed" });
+      sports++;
+    }
+    expect(sports).toBe(5);
+  });
+  // W7a T8 fix round 1 (review C1, C2): the time-called WIN streams, and what every stream of a Time records as its standings
+  // deltas. Read off independent folds and the modules' own readers, never the verdict.
+  it("X-AM-11 <sport>.time_called_win: a Time with one side ahead is a win by outcomeOf, method time_called, decided in regulation; the corpus records its standings deltas, and a time-called draw's, in every stage kind it records (5 × win/draw)", () => {
+    let wins = 0;
+    let draws = 0;
+    for (const c of allCases().filter((k) => k.story.key === "timed")) {
+      const { folded } = fold(c.module, c.raw, c.stream.events);
+      const outcome = outcomeOf(c.module as never, folded);
+      expect(JSON.parse(c.stream.outcome), c.story.id).toEqual(outcome);
+      const deltas = JSON.parse(c.stream.deltas) as Record<string, unknown>;
+      expect(Object.keys(deltas).length, `${c.story.id}: stage kinds recorded`).toBeGreaterThan(0);
+      for (const [kind, delta] of Object.entries(deltas)) {
+        // a Time's result is ranked in every stage kind, a draw too where the sport stands none of its own (review C2)
+        expect(delta, `${c.story.id} ${kind}`).not.toBeNull();
+        expect(delta, `${c.story.id} ${kind}`).toEqual(JSON.parse(JSON.stringify(c.module.standingsDelta(outcome!, c.module.configSchema.parse(c.raw), { kind } as never, folded.state as never))));
+      }
+      if (c.story.id.endsWith(".time_called_win")) {
+        expect(outcome?.kind, c.story.id).toBe("win");
+        expect(outcome?.kind === "win" ? outcome.method : undefined, c.story.id).toBe("time_called");
+        expect(c.module.decidedInOf("time_called"), c.story.id).toBe("regulation");
+        wins++;
+      } else {
+        expect(outcome, c.story.id).toEqual({ kind: "draw" });
+        draws++;
+      }
+    }
+    expect(wins).toBe(5);
+    expect(draws).toBe(5);
   });
   // F-R3 (controller ruling 157). The football epoch bump to 5 is for `extraTimeSubs`: an epoch-4 phone strips the key, so this
   // ledger, accepted now, is refused there. The witness proves both halves on the recorded stream.

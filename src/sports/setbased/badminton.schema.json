@@ -90,6 +90,10 @@
         "maximum": 9007199254740991,
         "type": "integer"
       },
+      "timed": {
+        "const": true,
+        "type": "boolean"
+      },
       "winBy": {
         "default": 2,
         "exclusiveMinimum": 0,

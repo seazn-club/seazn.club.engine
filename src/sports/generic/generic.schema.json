@@ -48,6 +48,10 @@
           "win_loss"
         ],
         "type": "string"
+      },
+      "timed": {
+        "const": true,
+        "type": "boolean"
       }
     },
     "required": [

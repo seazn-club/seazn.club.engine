@@ -25,6 +25,8 @@ import { forEachSport } from "../testkit/for-each-sport.ts";
 const SANDBOX = /\.stryker-tmp\/sandbox-[A-Za-z0-9_-]+\//;
 const outOfSandbox = (path: string): string => path.replace(SANDBOX, "");
 const SPORTS_DIR = outOfSandbox(fileURLToPath(new URL("../sports/", import.meta.url)));
+/** W7a (review C1): the kernel's own source, which writes a win no sport's fold does (`outcomeOf`'s time-called win). */
+const CORE_DIR = outOfSandbox(fileURLToPath(new URL("../core/", import.meta.url)));
 
 /** Stryker's instrumentation helpers (`stryNS_<hash>`, `stryCov_<hash>`, `stryMutAct_<hash>`): a source that carries one is a
  *  sandbox copy, and a scan of it is the false red above. The mapping is an assumption; this makes it a guard with a name. */
@@ -174,6 +176,26 @@ describe("X-PT-2: the win methods a module's source writes are its declared outc
     expect(probe(SOURCE_DIRS.cricket!).literals).toContain("dls"); // through the local `methodSuffix` const
     expect(probe(SOURCE_DIRS.boardgame!).templateHeads).toContain("tiebreak_");
     expect(perModule.football!.literals).toBeGreaterThanOrEqual(4); // regulation, extra_time, shootout, abandoned
+  }, SCAN_BUDGET_MS);
+
+  it("W7a X-AM-11 (review C1) every win method literal the KERNEL's source writes is declared by every sport with an americano points entry, the sports a Time can end (read off core/, not a list; counted)", () => {
+    // The kernel writes a win beside module state (a Time's, `timeCallOutcome`); a settle's `settled_<method>` is a call the
+    // scan cannot enumerate (counted unresolved) and is SHARED_WIN_METHODS, swept by decided-in.test.ts.
+    const files = readdirSync(CORE_DIR)
+      .filter((f) => f.endsWith(".ts") && !f.endsWith(".test.ts") && !f.endsWith(".testkit.ts"))
+      .map((f) => join(CORE_DIR, f));
+    expect(files.length).toBeGreaterThan(5);
+    const scan: Scan = { literals: new Set(), templateHeads: new Set(), unresolved: 0 };
+    for (const f of files) scanFile(f, scan);
+    expect(scan.literals.size, "the kernel writes at least one win method of its own").toBeGreaterThan(0);
+    expect(scan.templateHeads.size).toBe(0);
+    let declaring = 0;
+    forEachSport(({ key, module }) => {
+      if (module.americano === undefined) return;
+      for (const m of scan.literals) expect(module.outcomeMethods, `${key}: the kernel writes win method "${m}"`).toContain(m);
+      declaring++;
+    });
+    expect(declaring).toBe(5);
   }, SCAN_BUDGET_MS);
 
   it("the scanner sees each road a method takes into a win (a synthetic source; an undeclared method is found, not skipped)", () => {

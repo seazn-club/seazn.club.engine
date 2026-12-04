@@ -148,7 +148,7 @@ describe("X-ST-1: core.settle (spec §5.1)", () => {
       for (const state of [null, undefined]) {
         expect(settleApplies(module, { outcome: null, abandoned: false, state }), `${key} ${String(state)}`).toBe(false);
         expect(settleApplies(module, { outcome: null, abandoned: true, state }), `${key} ${String(state)} abandoned`).toBe(true);
-        expect(deciderPending(module as never, { state: state as never, settlement: null }), `${key} ${String(state)}`).toBe(false);
+        expect(deciderPending(module as never, { state: state as never, settlement: null, timeCall: null }), `${key} ${String(state)}`).toBe(false);
         checked++;
       }
     });
@@ -238,7 +238,7 @@ describe("X-ST-1: core.settle (spec §5.1)", () => {
         if (!(o === null || isLevelOutcome(o))) continue; // this cfg's abandon awards a winner: nothing to settle (X-ST-1)
         const once = [...base, ev(3, "core.settle", { winner: lineups.home.entrantId, method: "organiser" }), ev(4, "core.finalize")];
         const second = codeOf(() => run([...once, ev(5, "core.finalize")]));
-        if (kernelOwnsEvent(module, { type: "core.finalize" }, { state: run(once).state, settled: true })) {
+        if (kernelOwnsEvent(module, { type: "core.finalize" }, { state: run(once).state, settled: true, timeCalled: false })) {
           expect(second, `${key}/${name}`).toBeNull();
           expect(JSON.stringify(run([...once, ev(5, "core.finalize")])), `${key}/${name}`).toBe(JSON.stringify(run(once))); // a no-op
           kernelOwned++;
@@ -310,10 +310,11 @@ describe("X-ST-1: core.settle (spec §5.1)", () => {
     expect(seen).toEqual(["generic.result"]);
   });
 
-  it("W2a I-1: kernelOwnsEvent is spec §5.1's kernel-owned set (suspend, resume, settle, the lineup family) plus finalize on a settled fixture the module has not decided — and the fold hands the module exactly the rest", () => {
+  it("W2a I-1: kernelOwnsEvent is spec §5.1's kernel-owned set (suspend, resume, settle, the lineup family; W7a time_called) plus finalize on a settled fixture the module has not decided — and the fold hands the module exactly the rest", () => {
     // Expected from the spec's list and the engine's own lineup registry, never from the predicate. `core.void` is
     // stripped by resolveVoids before any dispatch, so it is not asked.
-    const expected = ["core.resume", "core.settle", "core.suspend", ...Object.keys(LINEUP_EVENT_SCHEMAS)].sort();
+    // W7a (X-AM-11): core.time_called is the kernel's like core.settle — folded beside module state, never handed to the module.
+    const expected = ["core.resume", "core.settle", "core.suspend", "core.time_called", ...Object.keys(LINEUP_EVENT_SCHEMAS)].sort();
     const core = Object.keys(CORE_EVENT_SCHEMAS).filter((t) => t !== "core.void");
     expect(core.filter((t) => isKernelOwnedEventType(t)).sort()).toEqual(expected);
     const moduleOwned = core.filter((t) => !isKernelOwnedEventType(t)).sort();
@@ -323,10 +324,10 @@ describe("X-ST-1: core.settle (spec §5.1)", () => {
     const finalize = { type: "core.finalize" };
     const abandoned = fold([ev(1, "core.start"), ev(2, "core.abandon", { reason: "rain" })]).state;
     const level = fold(drawn).state;
-    expect(kernelOwnsEvent(boardgame, finalize, { state: abandoned, settled: true })).toBe(true);
-    expect(kernelOwnsEvent(boardgame, finalize, { state: abandoned, settled: false })).toBe(false);
-    expect(kernelOwnsEvent(boardgame, finalize, { state: level, settled: true })).toBe(false); // a settled draw: the module's
-    expect(kernelOwnsEvent(boardgame, { type: "core.note" }, { state: abandoned, settled: true })).toBe(false);
+    expect(kernelOwnsEvent(boardgame, finalize, { state: abandoned, settled: true, timeCalled: false })).toBe(true);
+    expect(kernelOwnsEvent(boardgame, finalize, { state: abandoned, settled: false, timeCalled: false })).toBe(false);
+    expect(kernelOwnsEvent(boardgame, finalize, { state: level, settled: true, timeCalled: false })).toBe(false); // a settled draw: the module's
+    expect(kernelOwnsEvent(boardgame, { type: "core.note" }, { state: abandoned, settled: true, timeCalled: false })).toBe(false);
     // Behaviour: across every module-owned core type the stream can carry, plus a suspend, a resume, a settle and a
     // kernel-owned finalize, the fold hands the module exactly the events the predicate does not own.
     const seen: string[] = [];
@@ -339,7 +340,7 @@ describe("X-ST-1: core.settle (spec §5.1)", () => {
     let settledSoFar = false;
     const forModule: string[] = [];
     stream.forEach((e, i) => {
-      if (!kernelOwnsEvent(boardgame, e, { state: fold(stream.slice(0, i)).state, settled: settledSoFar })) forModule.push(e.type);
+      if (!kernelOwnsEvent(boardgame, e, { state: fold(stream.slice(0, i)).state, settled: settledSoFar, timeCalled: false })) forModule.push(e.type);
       if (e.type === "core.settle") settledSoFar = true;
     });
     expect(seen).toEqual(forModule);

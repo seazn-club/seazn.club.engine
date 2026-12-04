@@ -34,10 +34,11 @@ export type KernelFold = ReturnType<typeof foldMatchWithStoppage<unknown, unknow
 /** The facts of a fold result the recorder reads, i.e. every key `foldMatchWithStoppage` returns except `state` (the module's,
  *  recorded as `states`). A test pins this list against the fold's own keys, so a kernel fact added later is recorded or named
  *  rather than silently left out of the overlay. */
-export const FOLD_OVERLAY_KEYS = ["stoppage", "squads", "settlement", "expunged", "levelWithdrawal"] as const;
+export const FOLD_OVERLAY_KEYS = ["stoppage", "squads", "settlement", "expunged", "levelWithdrawal", "timeCall"] as const;
 
-/** The overlay's columns, in the order they are written: the fold's facts, plus the two the kernel derives from them. */
-export const OVERLAY_COLUMNS = ["outcome", "stoppage", "settlement", "expunged", "levelWithdrawal", "decider", "squads"] as const;
+/** The overlay's columns, in the order they are written: the fold's facts, plus the two the kernel derives from them. W7a's
+ *  `timeCall` is LAST: a column is written only where a stream moves it, so no stream recorded before it changes a byte. */
+export const OVERLAY_COLUMNS = ["outcome", "stoppage", "settlement", "expunged", "levelWithdrawal", "decider", "squads", "timeCall"] as const;
 export type OverlayColumn = (typeof OVERLAY_COLUMNS)[number];
 
 /** The overlay in full: the kernel default each column holds BEFORE the first event (step -1), and the value after every
@@ -67,7 +68,7 @@ export function effectiveFacts(module: AnySportModule, folded: KernelFold): { ou
 }
 
 /** The kernel default of every column whose default does NOT depend on the team sheets, as the recorded JSON text: no outcome,
- *  no stoppage, no settlement, not expunged, no level withdrawal, no decider owed. The one authority: `overlayDefaults` spreads
+ *  no stoppage, no settlement, not expunged, no level withdrawal, no decider owed, no Time called. The one authority: `overlayDefaults` spreads
  *  it, and a reader that holds only a stream's `overlay` (the golden floor) judges a change point against it. `squads` is the
  *  one column left out, because its default is the digest of the team sheets (`initSquads(lineups)`). */
 export const STATIC_COLUMN_DEFAULTS = {
@@ -77,6 +78,7 @@ export const STATIC_COLUMN_DEFAULTS = {
   expunged: "false",
   levelWithdrawal: "null",
   decider: "false",
+  timeCall: "null",
 } as const satisfies Partial<Record<OverlayColumn, string>>;
 
 /** The kernel default of every column at step -1: `STATIC_COLUMN_DEFAULTS`, and the squads as the team sheets declared them. */
@@ -86,7 +88,7 @@ export function overlayDefaults(lineups: LineupPair, digest: Digest): Record<Ove
 
 /** The dense overlay of a ledger's prefix folds. */
 export function denseOverlay(module: AnySportModule, lineups: LineupPair, folds: readonly KernelFold[], digest: Digest): DenseOverlay {
-  const steps: Record<OverlayColumn, string[]> = { outcome: [], stoppage: [], settlement: [], expunged: [], levelWithdrawal: [], decider: [], squads: [] };
+  const steps: Record<OverlayColumn, string[]> = { outcome: [], stoppage: [], settlement: [], expunged: [], levelWithdrawal: [], decider: [], squads: [], timeCall: [] };
   for (const folded of folds) {
     steps.outcome.push(json(outcomeOf(module, folded)));
     steps.stoppage.push(json(folded.stoppage));
@@ -95,6 +97,7 @@ export function denseOverlay(module: AnySportModule, lineups: LineupPair, folds:
     steps.levelWithdrawal.push(json(folded.levelWithdrawal));
     steps.decider.push(json(deciderPending(module, folded)));
     steps.squads.push(json(digest(json(folded.squads))));
+    steps.timeCall.push(json(folded.timeCall));
   }
   return { initial: overlayDefaults(lineups, digest), steps };
 }

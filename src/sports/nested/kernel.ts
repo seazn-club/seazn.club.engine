@@ -17,6 +17,7 @@ import {
   forfeitOf,
   isStrictFold,
   resolveVoids,
+  type AmericanoDecl,
   type CoreEv,
   type EventEnvelope,
 } from "../../core/events.ts";
@@ -174,14 +175,25 @@ export interface NestedParams {
   // strings, so a default here — even `{}` — rewrites every recorded stream.
   // Absent means the competition declares no allowance, and every break stands.
   interruptions?: NestedInterruptionCfg;
+  // W7a (designer's call I7) — the server writes `true` on a timed americano/mexicano fixture; absent = not timed. Read by
+  // the kernel's Time admission alone (W7a T8): OPTIONAL WITH NO DEFAULT, for the reason `interruptions` gives.
+  timed?: true;
 }
 
 export type NestedCfg = NestedParams;
 
-// Builds a preset's config schema (defaults = its shipped/first variant).
-export function makeNestedConfigSchema(defaults: NestedParams) {
+/** W7a (designer's call I7) — the cfg flag the server writes on a timed americano/mexicano fixture; absent = not timed.
+ *  Read by the kernel's Time admission alone (W7a T8). Declared only by a preset with an americano entry (`NestedPreset.americano`), as the set
+ *  kernel does. */
+const TIMED_SHAPE = { timed: z.literal(true).optional() };
+
+// Builds a preset's config schema (defaults = its shipped/first variant). `timed` adds TIMED_SHAPE (a preset with an
+// americano entry). The cast widens the shape's TYPE only: a schema without the key outputs a cfg with no `timed`, which
+// `NestedParams`'s optional key admits.
+export function makeNestedConfigSchema(defaults: NestedParams, timed = false) {
   return z
     .object({
+      ...((timed ? TIMED_SHAPE : {}) as typeof TIMED_SHAPE),
       bestOf: z.number().int().positive().default(defaults.bestOf),
       set: z
         .object({
@@ -1693,6 +1705,12 @@ export interface NestedPreset {
    * ending. Omitted = no sanction of this sport ends a match.
    */
   sanctionEnding?: SanctionEndingDecl;
+  /**
+   * W7a (RB7-S2, S3; X-AM-9) — the sport's americano/mexicano points entry, declared by the sport itself (tennis:
+   * `nestedGamesWon`); the module carries it as `americano`, and its cfg schema gains `timed`. Omitted = the sport has no
+   * points unit and is refused for americano/mexicano.
+   */
+  americano?: AmericanoDecl<NestedCfg, NestedState>;
 }
 
 const METRICS: MetricSpec[] = [
@@ -2055,8 +2073,8 @@ function applyPointForReplay(state: NestedState, side: Side): NestedState {
 
 /**
  * Games won so far, closed sets plus the set in progress — the formula
- * `sideMetrics`'s own `gamesOf` used inside `makeNestedModule` (below) before
- * W2d. They now differ on purpose in ONE place: the table's `gamesOf` credits a
+ * `sideMetrics` used inside `makeNestedModule` (below) before W2d. They now
+ * differ on purpose in ONE place: the table's `tableGamesOf` (below) credits a
  * won match tie-break as one game to its winner (TN-TB-2, RB2A-11), while this
  * player-stat count still reads a match tie-break as no games.
  */
@@ -2064,6 +2082,29 @@ function nestedGamesOf(state: NestedState, side: Side): number {
   return (
     state.sets.reduce((sum, set) => sum + (set.mtb === true ? 0 : set[side]), 0) + state.games[side]
   );
+}
+
+/** W2d (SPEC §5.10, TN-TB-2; RB2A-11, ATP Rulebook 4.02): a won match tie-break counts as one game to its winner and none
+ *  to the loser — its points are not games. Its winner is the side the set was banked to (`applySetSummary`: the higher
+ *  score, else away — a level one replays only from a tolerant read), so the game follows `sets_won`. Lifted verbatim from
+ *  `sideMetrics` (W7a, design §10 call 31) so the table and the americano points read one rule. */
+function mtbGameOf(set: ClosedSet, s: Side): number {
+  return (set.home > set.away ? "home" : "away") === s ? 1 : 0;
+}
+
+/** The TABLE's games won (TN-TB-2): closed sets plus the set in progress, a match tie-break as one game to its winner.
+ *  (Player stats' `nestedGamesOf` keeps its own count: it is not the table's game %.) */
+function tableGamesOf(state: NestedState, s: Side): number {
+  return state.sets.reduce((sum, set) => sum + (set.mtb === true ? mtbGameOf(set, s) : set[s]), 0) + state.games[s];
+}
+
+/** W7a (RB7-S2, S4; X-AM-9, X-AM-10; design §10 call 31) — the games each side won across every set played, the set in
+ *  play included: the americano/mexicano unit for tennis, whatever `bestOf` and `set` the resolved cfg holds. The table's
+ *  reading (`tableGamesOf`): a 7–6 set's tie-break is its thirteenth game, counted once, and a won match tie-break is one
+ *  game to its winner (a match tie-break in play is no game yet). A forfeit writes no game, so a walkover before play
+ *  reads 0–0. */
+export function nestedGamesWon(state: NestedState): { home: number; away: number } {
+  return { home: tableGamesOf(state, "home"), away: tableGamesOf(state, "away") };
 }
 
 /**
@@ -2255,7 +2296,7 @@ export function makeNestedModule(
    *  copy. A thunk the caller owns lets the module stay the returned object literal the Stryker split names. */
   self: () => StatsPlayDeclaration,
 ): SportModule<NestedCfg, NestedEv, NestedState> {
-  const configSchema = makeNestedConfigSchema(preset.defaults);
+  const configSchema = makeNestedConfigSchema(preset.defaults, preset.americano !== undefined);
   const pointType = `${preset.key}.point`;
   const summaryType = `${preset.key}.set_summary`;
   const sanctionType = `${preset.key}.sanction`;
@@ -2321,17 +2362,12 @@ export function makeNestedModule(
   const sideMetrics = (state: NestedState, side: Side): Record<string, number> => {
     const opp = opponent(side);
     // W2d (SPEC §5.10, TN-TB-2; RB2A-11, ATP Rulebook 4.02): on the TABLE a won match tie-break counts as one set
-    // and one game to its winner and none to the loser — its points are not games. Its winner is the side the set was
-    // banked to (`applySetSummary`: the higher score, else away — a level one replays only from a tolerant read), so
-    // the game follows `sets_won`. (Player stats' `nestedGamesOf` keeps its own count: it is not the table's game %.)
-    const mtbGameOf = (set: ClosedSet, s: Side): number => ((set.home > set.away ? "home" : "away") === s ? 1 : 0);
-    const gamesOf = (s: Side): number =>
-      state.sets.reduce((sum, set) => sum + (set.mtb === true ? mtbGameOf(set, s) : set[s]), 0) + state.games[s];
+    // and one game to its winner and none to the loser (`tableGamesOf`, shared with the americano points since W7a).
     return {
       sets_won: state.setsWon[side],
       sets_lost: state.setsWon[opp],
-      games_won: gamesOf(side),
-      games_lost: gamesOf(opp),
+      games_won: tableGamesOf(state, side),
+      games_lost: tableGamesOf(state, opp),
       points_won: state.pointsWon[side],
     };
   };
@@ -2376,6 +2412,8 @@ export function makeNestedModule(
     padSpec: (padCfg) => stampAttributionRequired(nestedPadSpec(preset, padCfg, fidelity), eventSchemas),
     positions: preset.positions,
     variants: preset.variants,
+    // W7a X-AM-9 — the sport's americano/mexicano points entry (see `NestedPreset.americano`).
+    ...(preset.americano === undefined ? {} : { americano: preset.americano }),
 
     // S3/W4b (#426) — the two halves of adopting `core/lineup.ts`.
     ...(preset.lineupPolicy === undefined ? {} : { lineupPolicy: preset.lineupPolicy }),
@@ -2559,6 +2597,14 @@ export function makeNestedModule(
           const at = (side: Side): StandingsDelta => ({ ...build(side, 0, 1, 0), metrics: creditedMetrics(sideMetrics(state, side), credit, side) });
           return [at("home"), at("away")];
         }
+        case "draw":
+          // W7a (X-AM-11; X-DR-1 as amended, ruling 312) — this sport never ends level by play (`supportsDraws` stays false)
+          // and a settle names a winner, so the one draw that reaches here is a Time called at a level score, which only a
+          // sport with an americano points entry admits. Ranked as carrom and generic rank a draw: played 1, drawn 1, the
+          // metrics as played. It pays 0 each: the table's points price a decided match only, and an americano/mexicano
+          // table pays the pair's americano points (`americanoPairPoints`), not these.
+          if (preset.americano === undefined) invalid(`nested module cannot rank outcome "${outcome.kind}"`);
+          return [{ ...build("home", 0, 0, 0), drawn: 1 }, { ...build("away", 0, 0, 0), drawn: 1 }];
         default:
           invalid(`nested module cannot rank outcome "${outcome.kind}"`);
       }
@@ -2571,8 +2617,9 @@ export function makeNestedModule(
     supportsDraws(_cfg, _stage: StageKind) {
       return false; // v6/00 §4 — tennis never draws
     },
-    // W2d (spec §5.2; X-PT-2) — a match is won in regulation and never ends level (`supportsDraws` above).
-    ...winMethodTable(preset.key, { regulation: "regulation" }),
+    // W2d (spec §5.2; X-PT-2) — a match is won in regulation and never ends level by play (`supportsDraws` above);
+    // W7a: a preset with an americano entry also declares the kernel's `time_called` win, in regulation.
+    ...winMethodTable(preset.key, { regulation: "regulation" }, preset.americano),
     reachableDecidedIn: () => new Set<DecidedIn>(["regulation"]),
     reachableResultKinds: () => new Set<"draw" | "tie" | "noResult">(),
     shootoutAs: "result",

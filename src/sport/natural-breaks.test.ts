@@ -104,7 +104,7 @@ function walk(m: AnySportModule, name: string, cfg: unknown, seed: number, live:
     }
     if (drawn === null) break;
     const event = makeEnvelope(events.length, drawn);
-    if (kernelOwnsEvent(m, event, { state, settled: false })) continue;
+    if (kernelOwnsEvent(m, event, { state, settled: false, timeCalled: false })) continue;
     state = m.apply(state, event);
     events.push(event);
   }
@@ -140,7 +140,7 @@ function replay(ledger: Ledger, events: readonly EventEnvelope[] = ledger.events
   let settled = false;
   const steps: Step[] = [];
   for (const event of resolveVoids(events)) {
-    if (kernelOwnsEvent(m, event, { state, settled })) {
+    if (kernelOwnsEvent(m, event, { state, settled, timeCalled: false })) {
       if (event.type === "core.settle") settled = true;
       continue;
     }

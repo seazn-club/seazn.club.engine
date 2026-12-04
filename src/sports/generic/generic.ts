@@ -5,7 +5,7 @@
 import { z } from "zod";
 import { EngineError } from "../../core/errors.ts";
 import { POST_PHASES } from "../../core/phase-tokens.ts";
-import { foldMatchWithStoppage, forfeitOf, outcomeOf, type CoreEv, type EventEnvelope, type FoldContext } from "../../core/events.ts";
+import { TIME_CALLED_METHOD, foldMatchWithStoppage, forfeitOf, outcomeOf, timedFlag, type AmericanoDecl, type CoreEv, type EventEnvelope, type FoldContext } from "../../core/events.ts";
 import type { Rng } from "../../core/rng.ts";
 import {
   DRAW_KINDS,
@@ -53,6 +53,9 @@ export const GenericCfg = z.object({
   // W2c Q10 (GN-AB-2): what an abandoned match counts as, per stage. Absent = a replay (GN-AB-1) - optional with NO
   // default, so no recorded config or frozen state gains a key.
   abandonPolicy: z.enum(["replay", "share"]).optional(),
+  // W7a (designer's call I7) — the server writes `true` on a timed americano/mexicano fixture; absent = not timed. Read by
+  // the kernel's Time admission alone (W7a T8): optional with NO default, so no recorded config or frozen state gains a key.
+  timed: z.literal(true).optional(),
 }).superRefine((cfg, ctx) => {
   // Owner P-5: sharing the points is a drawn result, so it needs draws to be allowed.
   if (cfg.abandonPolicy === "share" && !cfg.allowDraws) {
@@ -245,11 +248,26 @@ function awardedLine(state: GenericState, side: Side): string | null {
   return String(credit.perSide[side === "home" ? 0 : 1].for);
 }
 
+/** W7a (X-AM-11; design I6 "the score played") — the score a decided result is shown and ranked on: the result card's, else,
+ *  for a Time's result, the running tally the Time stood on (the module never sees a Time: summaryOf lays the outcome over
+ *  this state, and standingsDelta is handed it). A Time's win names its method; a draw with no card is only ever a Time's
+ *  (generic's own draws, the result card and the abandon share, both write `score`). A settle over an abandoned tally names
+ *  `settled_*` and keeps ranking 0–0, as before W7a. Null where there is neither. `outcome` is the result being shown or
+ *  ranked, not necessarily `state.outcome`. */
+function playedScore(state: GenericState, outcome: MatchOutcome | null): { home: number; away: number } | null {
+  if (state.score) return state.score;
+  const timeCalled = (outcome?.kind === "win" && outcome.method === TIME_CALLED_METHOD) || outcome?.kind === "draw";
+  return timeCalled && state.running ? state.running : null;
+}
+
 function sideLine(state: GenericState, side: Side): string {
   const awarded = awardedLine(state, side);
   if (awarded !== null) return awarded;
   if (state.score && !creditReplacesCard(state)) return String(state.score[side]);
   const outcome = state.outcome;
+  // a Time's win or draw over a running tally: the tally is the score played (playedScore)
+  const tally = state.score === null ? playedScore(state, outcome) : null;
+  if (tally !== null) return String(tally[side]);
   // A live tally renders while the fixture is undecided; a decided fixture
   // always renders its result, never the tally.
   if (!outcome) return state.running ? String(state.running[side]) : "—";
@@ -272,10 +290,11 @@ function zeroMetrics(): Record<string, number> {
   return { for: 0, against: 0, diff: 0 };
 }
 
-function sideMetrics(state: GenericState, side: Side): Record<string, number> {
-  if (!state.score) return zeroMetrics();
-  const forScore = state.score[side];
-  const against = state.score[opponent(side)];
+function sideMetrics(state: GenericState, side: Side, outcome: MatchOutcome | null = state.outcome): Record<string, number> {
+  const score = playedScore(state, outcome);
+  if (!score) return zeroMetrics();
+  const forScore = score[side];
+  const against = score[opponent(side)];
   return { for: forScore, against, diff: forScore - against };
 }
 
@@ -595,6 +614,18 @@ function foldGenericStats(events: readonly EventEnvelope[], ctx: PlayerStatsFold
   return [...rows.entries()].map(([personId, stats]) => ({ personId, stats }));
 }
 
+/** W7a (RB7-S2, S5; X-AM-9) — generic's americano/mexicano points: the score, and only under `resultMode` "score"
+ *  (win_loss has no points unit). The result card's score once recorded, else the running tally, else nothing played. An
+ *  award's credited score (`forfeitAward`) is not play and is never read. */
+const GENERIC_AMERICANO: AmericanoDecl<GenericCfg, GenericState> = {
+  admits: (cfg) => cfg.resultMode === "score",
+  timed: timedFlag,
+  pointsWon: (state) => {
+    const played = state.score ?? state.running ?? { home: 0, away: 0 };
+    return { home: played.home, away: played.away };
+  },
+};
+
 export const generic: SportModule<GenericCfg, GenericEv, GenericState> = {
   key: "generic",
   version: "1.0.0",
@@ -628,6 +659,7 @@ export const generic: SportModule<GenericCfg, GenericEv, GenericState> = {
     abandonPolicy: { scope: "stage", appliesTo: { stageKinds: [...DRAW_KINDS] } },
   },
   abandonOptions: ["replay", "share"],
+  americano: GENERIC_AMERICANO,
 
   init(cfg, lineups: LineupPair): GenericState {
     return {
@@ -745,8 +777,8 @@ export const generic: SportModule<GenericCfg, GenericEv, GenericState> = {
       case "win": {
         const winnerSide = sideOf(state, outcome.winner);
         const loserSide = opponent(winnerSide);
-        const winner = build(winnerSide, 1, 0, 0, points.w, sideMetrics(state, winnerSide));
-        const loser = build(loserSide, 0, 0, 1, points.l, sideMetrics(state, loserSide));
+        const winner = build(winnerSide, 1, 0, 0, points.w, sideMetrics(state, winnerSide, outcome));
+        const loser = build(loserSide, 0, 0, 1, points.l, sideMetrics(state, loserSide, outcome));
         return winnerSide === "home" ? [winner, loser] : [loser, winner];
       }
       case "award": {
@@ -769,8 +801,8 @@ export const generic: SportModule<GenericCfg, GenericEv, GenericState> = {
       case "draw":
       case "tie":
         return [
-          build("home", 0, 1, 0, points.d, sideMetrics(state, "home")),
-          build("away", 0, 1, 0, points.d, sideMetrics(state, "away")),
+          build("home", 0, 1, 0, points.d, sideMetrics(state, "home", outcome)),
+          build("away", 0, 1, 0, points.d, sideMetrics(state, "away", outcome)),
         ];
       case "no_result":
         return [
@@ -799,7 +831,7 @@ export const generic: SportModule<GenericCfg, GenericEv, GenericState> = {
   },
   // W2d (spec §5.2; X-PT-2) — one win method, in regulation; a draw only where the organiser allows one, in a table
   // (`supportsDraws`).
-  ...winMethodTable("generic", { regulation: "regulation" }),
+  ...winMethodTable("generic", { regulation: "regulation" }, GENERIC_AMERICANO),
   reachableDecidedIn: () => new Set<DecidedIn>(["regulation"]),
   reachableResultKinds: (cfg, stage) => new Set<"draw" | "tie" | "noResult">(generic.supportsDraws(cfg, stage) ? ["draw"] : []),
   shootoutAs: "result",

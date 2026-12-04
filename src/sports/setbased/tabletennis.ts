@@ -8,7 +8,7 @@
 // reserves the column). That is NOT this module's concern — this module scores a
 // single singles/doubles fixture only (table-tennis.md §4).
 import type { PositionCatalog } from "../../sport/catalog.ts";
-import { makeSetBasedModule, samePointsMap, SET_RULE_KEYS, withSetBasedNaturalBreaks, type SetBasedParams, type SetBasedSanctionLevel } from "./kernel.ts";
+import { makeSetBasedModule, SET_AMERICANO, samePointsMap, SET_RULE_KEYS, withSetBasedNaturalBreaks, type SetBasedParams, type SetBasedSanctionLevel } from "./kernel.ts";
 
 // League convention 2/0 for the cfg's own map (`standingsDelta` reads it; configurable).
 const TT_POINTS: SetBasedParams["pointsMap"] = { "*": [2, 0] };
@@ -55,6 +55,9 @@ export const tabletennis = withSetBasedNaturalBreaks(makeSetBasedModule({
   // to at least 5 points. A write door refuses a lower `setTo` or `finalSetTo` (`setTargetBelowFloor`); a stored config
   // below it still loads and plays.
   minSetTo: 5,
+  // W7a (RB7-S2; X-AM-9, X-AM-10) — americano/mexicano points are points, summed across every game played under
+  // the resolved cfg (the division's variant and the stage's bestOf/setTo).
+  americano: SET_AMERICANO,
   positions,
   // S3/W4b (#426) ruling 2 — ITTF has no substitute: the pair named on the
   // sheet plays the match. Every knob at its most restrictive, which is also

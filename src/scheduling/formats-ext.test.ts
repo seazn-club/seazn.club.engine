@@ -3,7 +3,7 @@
 import { describe, expect, it } from "vitest";
 import fc from "fast-check";
 import { generateRoundRobin, roundRobinFixtureCount } from "./roundrobin.ts";
-import { generateAmericano, pairMexicanoRound } from "./americano.ts";
+import { generateAmericano } from "./americano.ts";
 import { generateSingleElim } from "./bracket.ts";
 import { validateFeedGraph } from "./feedgraph.ts";
 import { pairKey, pairRound, type SwissStanding } from "./swiss.ts";
@@ -41,11 +41,10 @@ describe("round robin legs > 2 (Jul3/08 §2)", () => {
 });
 
 describe("americano / mexicano (Jul3/08 §3)", () => {
-  it("property: rotation covers pairings evenly for feasible counts (8 players)", () => {
+  it("8 players, 2 courts: every round seats everyone once, no byes", () => {
     const players = Array.from({ length: 8 }, (_, i) => `p${i}`);
-    const rounds = generateAmericano(players, { mode: "americano", courtCount: 2, rounds: 7 });
+    const rounds = generateAmericano(players, { courtCount: 2, rounds: 7, drawSeed: 1 });
     expect(rounds).toHaveLength(7);
-    const partnerCounts = new Map<string, number>();
     for (const round of rounds) {
       expect(round.byes).toEqual([]); // 8 = 2 courts × 4
       const seen = new Set<string>();
@@ -54,23 +53,20 @@ describe("americano / mexicano (Jul3/08 §3)", () => {
           expect(seen.has(p)).toBe(false); // nobody plays twice in a round
           seen.add(p);
         }
-        for (const [x, y] of [m.team1, m.team2]) {
-          const k = [x, y].sort().join("|");
-          partnerCounts.set(k, (partnerCounts.get(k) ?? 0) + 1);
-        }
       }
       expect(seen.size).toBe(8); // never silently drop a player (§9)
     }
-    // even coverage: partner repetition spread stays tight
-    const counts = [...partnerCounts.values()];
-    expect(Math.max(...counts) - Math.min(...counts)).toBeLessThanOrEqual(2);
+    // Partner coverage is counted against the rulebook (all 28 pairs once, RB7-A4) in americano-draw-w7.test.ts
+    // ("X-AM-1 RB7-A3 RB7-A4"); the old "spread ≤ 2" here compared only the pairs that occurred (FX-G8).
   });
 
-  it("uneven field: best-effort with byes + a warning, never a dropped player", () => {
+  it("uneven field: 6 players on 2 courts seat 1 court and 2 byes a round, never a dropped player", () => {
     const players = Array.from({ length: 6 }, (_, i) => `p${i}`);
-    const rounds = generateAmericano(players, { mode: "americano", courtCount: 2, rounds: 3 });
-    expect(rounds[0]!.warnings.length).toBeGreaterThan(0);
+    const rounds = generateAmericano(players, { courtCount: 2, rounds: 3, drawSeed: 1 });
+    expect(rounds).toHaveLength(3);
     for (const round of rounds) {
+      expect(round.matches).toHaveLength(1); // c* = min(2, ⌊6/4⌋) = 1 (RB7-A1)
+      expect(round.byes).toHaveLength(2); // 6 − 4·1
       const involved = new Set([
         ...round.matches.flatMap((m) => [...m.team1, ...m.team2]),
         ...round.byes,
@@ -79,19 +75,7 @@ describe("americano / mexicano (Jul3/08 §3)", () => {
     }
   });
 
-  it("mexicano pairs 1+4 vs 2+3 from the current standings", () => {
-    const round = pairMexicanoRound(
-      [
-        { playerId: "d", points: 1 },
-        { playerId: "a", points: 10 },
-        { playerId: "b", points: 8 },
-        { playerId: "c", points: 5 },
-      ],
-      { courtCount: 1 },
-      2,
-    );
-    expect(round.matches[0]).toMatchObject({ team1: ["a", "d"], team2: ["b", "c"] });
-  });
+  // The mexicano case ("1+4 vs 2+3 from the current standings") moved to mexicano-w7.test.ts with drawMexicanoRound (W7a T6).
 });
 
 describe("custom brackets + feeds (Jul3/08 §4)", () => {

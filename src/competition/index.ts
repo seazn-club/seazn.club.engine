@@ -17,3 +17,5 @@ export * from "./cascade-rules.ts";
 export * from "./table-rules.ts";
 // W4 (RB4-P1, P2; X-PL-3, X-PL-4) — the plate's field: everyone's first loss, forfeits excluded (`firstLossField`).
 export * from "./first-loss.ts";
+// W7a (RB7-S2, S3, S5; X-AM-9, X-AM-10) — the americano/mexicano points table, read (`americanoRefusal`, `americanoPairPoints`).
+export * from "./americano-points.ts";

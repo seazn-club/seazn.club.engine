@@ -12,6 +12,7 @@ import { builtinModules } from "../sports/index.ts";
 import { aggregatePlayerStats, type PlayerStatRow } from "../stats/stats.ts";
 import { forEachSport } from "./for-each-sport.ts";
 import { sweepBudget } from "./golden-budget.ts";
+import { BRANCH_SEED_BASE } from "./golden-branches.ts";
 import { FLOOR_SEED_STRIDE, extendFloor } from "./golden-floor-streams.ts";
 import { asFormatOne, asFormatTwo, reformatAll, reformatCorpus } from "./golden-reformat.ts";
 import { awardStatKey, canonicalStatRows, creditedAwardKeys, movedStatKeys, readStatRows, recordPlayerStats, statsCtxOf, statsMismatch } from "./golden-stats.ts";
@@ -567,7 +568,8 @@ describe("the other writers record playerStats when the corpus is format 3", () 
   }, sweepBudget("probe", 3));
 
   const key = "badminton"; // the sport golden-slim's extend test already uses: small, with a generator walk to drop
-  const walks = (c: GoldenCorpus): GoldenStream[] => c.streams.filter((s) => s.seed < FLOOR_SEED_STRIDE);
+  // the generator's walks: below the branch streams' seeds (hand-built, like the floor's above them: no greedy re-appends one)
+  const walks = (c: GoldenCorpus): GoldenStream[] => c.streams.filter((s) => s.seed < BRANCH_SEED_BASE);
 
   it("extendCorpus appends format-3 streams to a format-3 corpus and format-2 streams to a format-2 one, and each verifies", () => {
     const module = sport(key);

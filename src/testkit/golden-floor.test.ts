@@ -206,14 +206,14 @@ describe("golden floor — the kernel overlay is a token family of its own (GF-2
   });
 
   it("overlayRequirement: a fact the kernel returns and the floor has no rule for is a named failure, and so is a rule for a fact it no longer returns", () => {
-    expect(() => overlayRequirement([...FOLD_OVERLAY_KEYS, "possession"], true, true)).toThrow(/possession.*no overlay rule/);
-    expect(() => overlayRequirement(FOLD_OVERLAY_KEYS.filter((k) => k !== "expunged"), true, true)).toThrow(/expunged.*no longer returns/);
-    expect(() => overlayRequirement([], true, true)).toThrow(/no longer returns/);
+    expect(() => overlayRequirement([...FOLD_OVERLAY_KEYS, "possession"], true, true, false)).toThrow(/possession.*no overlay rule/);
+    expect(() => overlayRequirement(FOLD_OVERLAY_KEYS.filter((k) => k !== "expunged"), true, true, false)).toThrow(/expunged.*no longer returns/);
+    expect(() => overlayRequirement([], true, true, false)).toThrow(/no longer returns/);
   });
 
   it("owner ruling (GF-2 design §4): stoppage, settlement and expunged owe set AND cleared, squads set only where the sport admits lineup events; levelWithdrawal set AND cleared only where a level result is reachable", () => {
-    const withLevel = [...overlayRequirement(FOLD_OVERLAY_KEYS, true, true).keys()].sort();
-    const without = [...overlayRequirement(FOLD_OVERLAY_KEYS, false, true).keys()].sort();
+    const withLevel = [...overlayRequirement(FOLD_OVERLAY_KEYS, true, true, false).keys()].sort();
+    const without = [...overlayRequirement(FOLD_OVERLAY_KEYS, false, true, false).keys()].sort();
     // typed from the ruling, not read off the table under test
     expect(without).toEqual([
       "overlay:expunged:cleared",
@@ -225,15 +225,25 @@ describe("golden floor — the kernel overlay is a token family of its own (GF-2
       "overlay:stoppage:set",
     ]);
     expect(withLevel).toEqual([...without, "overlay:levelWithdrawal:cleared", "overlay:levelWithdrawal:set"].sort());
-    for (const why of overlayRequirement(FOLD_OVERLAY_KEYS, true, true).values()) expect(why.length).toBeGreaterThan(20);
+    for (const why of overlayRequirement(FOLD_OVERLAY_KEYS, true, true, false).values()) expect(why.length).toBeGreaterThan(20);
   });
 
   it("owner ruling 2026-10-15: a sport that refuses lineup events owes no squads token (a squads change there is impossible), and nothing else is dropped", () => {
     for (const levelReachable of [true, false]) {
-      const admits = [...overlayRequirement(FOLD_OVERLAY_KEYS, levelReachable, true).keys()].sort();
-      const refuses = [...overlayRequirement(FOLD_OVERLAY_KEYS, levelReachable, false).keys()].sort();
+      const admits = [...overlayRequirement(FOLD_OVERLAY_KEYS, levelReachable, true, false).keys()].sort();
+      const refuses = [...overlayRequirement(FOLD_OVERLAY_KEYS, levelReachable, false, false).keys()].sort();
       expect(refuses, `level ${String(levelReachable)}`).toEqual(admits.filter((t) => t !== "overlay:squads:set"));
       expect(admits).toContain("overlay:squads:set");
+    }
+  });
+
+  it("W7a X-AM-11: a sport with an americano points entry owes the timeCall pair, set AND cleared (a Time, and the void that reopens play); one without owes neither, and nothing else moves", () => {
+    for (const levelReachable of [true, false]) {
+      for (const lineupAdmitted of [true, false]) {
+        const timed = [...overlayRequirement(FOLD_OVERLAY_KEYS, levelReachable, lineupAdmitted, true).keys()].sort();
+        const untimed = [...overlayRequirement(FOLD_OVERLAY_KEYS, levelReachable, lineupAdmitted, false).keys()].sort();
+        expect(timed, `level ${String(levelReachable)} lineup ${String(lineupAdmitted)}`).toEqual([...untimed, "overlay:timeCall:cleared", "overlay:timeCall:set"].sort());
+      }
     }
   });
 
@@ -243,6 +253,7 @@ describe("golden floor — the kernel overlay is a token family of its own (GF-2
     let withoutLevel = 0;
     let squads = 0;
     let noSquads = 0;
+    let timed = 0;
     forEachSport(({ module, key }) => {
       const req = floorRequirement(module, corpusOf(key));
       for (const t of ["overlay:stoppage:set", "overlay:stoppage:cleared", "overlay:settlement:set", "overlay:settlement:cleared", "overlay:expunged:set", "overlay:expunged:cleared"] as const) {
@@ -258,8 +269,12 @@ describe("golden floor — the kernel overlay is a token family of its own (GF-2
       for (const t of ["overlay:levelWithdrawal:set", "overlay:levelWithdrawal:cleared"] as const) expect(req.required.has(t), `${key} ${t} iff a level outcome is required`).toBe(level);
       if (level) withLevel++;
       else withoutLevel++;
+      // W7a: the timeCall pair, owed exactly where the sport declares an americano points entry (read off the module)
+      for (const t of ["overlay:timeCall:set", "overlay:timeCall:cleared"] as const) expect(req.required.has(t), `${key} ${t} iff module.americano`).toBe(module.americano !== undefined);
+      if (module.americano !== undefined) timed++;
       sports++;
     });
+    expect(timed, "badminton, carrom, generic, tabletennis, tennis").toBe(5);
     expect(sports).toBe(builtinModules.length);
     expect(withLevel, "football, cricket, hockey ... can end level").toBeGreaterThan(0);
     expect(withoutLevel, "badminton, tennis ... cannot").toBeGreaterThan(0);
@@ -867,6 +882,8 @@ describe("golden floor — the lineup vocabulary is derived from the kernel; an 
     forEachSport(({ module, key }) => {
       const req = floorRequirement(module, corpusOf(key));
       for (const [token, why] of req.impossible) {
+        // W7a: a Time is impossible by the KERNEL's refusal of the sport, not a lineup policy (asserted below)
+        if (token === "event:core.time_called") continue;
         for (const part of why.split("; ")) {
           const code = part.split(": ")[1];
           expect(code, `${key} ${token}: ${part}`).toBeDefined();
@@ -883,6 +900,46 @@ describe("golden floor — the lineup vocabulary is derived from the kernel; an 
     });
     expect(reasons).toBeGreaterThan(0);
     expect(refusals, "refusing sports contribute 5 types x their configs each").toBeGreaterThanOrEqual(3 * LINEUP_TYPES.length);
+  });
+
+  it("W7a X-AM-11: core.time_called is impossible, by the kernel's time_called_unsupported, where the sport declares no americano points entry; required where a recorded config is timed (the committed corpora: 6 + 5)", () => {
+    let impossible = 0;
+    let required = 0;
+    forEachSport(({ module, key }) => {
+      const corpus = corpusOf(key);
+      const req = floorRequirement(module, corpus);
+      if (module.americano === undefined) {
+        expect(req.impossible.get("event:core.time_called"), key).toBe(`the kernel refuses it: ${key} declares no americano points entry (time_called_unsupported)`);
+        expect(req.required.has("event:core.time_called"), key).toBe(false);
+        impossible++;
+      } else {
+        // read off the recorded configs, not the predicate under test: the `timed` flag (and generic's points unit)
+        const timed = Object.values(corpus.configs).some((raw) => (raw as { timed?: unknown; resultMode?: unknown }).timed === true && (raw as { resultMode?: unknown }).resultMode !== "win_loss");
+        expect(timed, `${key}: the committed corpus records a timed config (golden-branches ${key}.time_called_level)`).toBe(true);
+        expect(req.required.has("event:core.time_called"), key).toBe(true);
+        expect(req.impossible.has("event:core.time_called"), key).toBe(false);
+        required++;
+      }
+    });
+    expect(impossible).toBe(6);
+    expect(required).toBe(5);
+  });
+
+  it("W7a X-AM-11: with no timed config recorded, a declaring sport's Time is impossible under every config by the write path's own refusal, and the timeCall pair is not owed (the floor cannot add a config; the branch story does)", () => {
+    let sports = 0;
+    forEachSport(({ module, key }) => {
+      if (module.americano === undefined) return;
+      const corpus = corpusOf(key);
+      const untimed = Object.fromEntries(Object.entries(corpus.configs).filter(([, raw]) => (raw as { timed?: unknown }).timed !== true));
+      const req = floorRequirement(module, { ...corpus, configs: untimed });
+      const why = req.impossible.get("event:core.time_called");
+      expect(why, key).toBeDefined();
+      for (const name of Object.keys(untimed)) expect(why, `${key} ${name}`).toMatch(new RegExp(`(^|; )${name}: time_called_(not_timed|unsupported)(;|$)`));
+      expect(req.required.has("event:core.time_called"), key).toBe(false);
+      for (const t of ["overlay:timeCall:set", "overlay:timeCall:cleared"] as const) expect(req.required.has(t), `${key} ${t}`).toBe(false);
+      sports++;
+    });
+    expect(sports).toBe(5);
   });
 
   it("a plan that never got to ask the reducer ('no-candidate') cannot become a floor reason: the requirement refuses to derive from it", () => {

@@ -34,6 +34,7 @@ import { foldMatchWithStoppage, outcomeOf, playRecorded } from "../core/events.t
 import { resolvePositions } from "../sport/catalog.ts";
 import { buildWalk, defaultLineupPair, makeEnvelope } from "./helpers.ts";
 import { UNDOABLE_KERNEL } from "./golden-floor.ts";
+import { BRANCH_STORIES } from "./golden-branches.ts";
 
 /** The corpus as it stood when its FIRST floor batch was generated: the streams before that batch, and the configs they reference. */
 const beforeFloor = (c: GoldenCorpus): GoldenCorpus => {
@@ -931,7 +932,12 @@ describe("every overlay, undo and settle token the floor can require is SERVED b
     let checked = 0;
     forEachSport(({ module, key }) => {
       const corpus = readCorpus(key);
-      const required = [...floorRequirement(module, corpus).required.keys()].filter((t) => t.startsWith("overlay:") || t.startsWith("undo:") || t === eventToken("core.settle"));
+      const all = [...floorRequirement(module, corpus).required.keys()].filter((t) => t.startsWith("overlay:") || t.startsWith("undo:") || t === eventToken("core.settle"));
+      // W7a: the timeCall pair is owed only once a timed config is recorded, which the floor cannot add (it records under the
+      // corpus's own configs); the golden-branches story that records the config records the Time, its void and the Time again
+      const byBranch = all.filter((t) => t.startsWith("overlay:timeCall:"));
+      expect(byBranch.length === 0 || BRANCH_STORIES.some((story) => story.id === `${key}.time_called_level`), `${key}: a branch story serves ${byBranch.join(", ")}`).toBe(true);
+      const required = all.filter((t) => !byBranch.includes(t));
       const ctx: Ctx = { module, corpus, cfgNames: Object.keys(corpus.configs), holes: new Set(required) };
       const served = new Set(SCENARIOS.flatMap((x) => x.serves(ctx)));
       for (const token of required) {

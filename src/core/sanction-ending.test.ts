@@ -425,7 +425,7 @@ describe("pendingEndingSanction", () => {
     expect(matchEndFacts(DECLARING, live, ledger)).toEqual({ decided: false, abandonActive: false });
     // X-ST-1: the fold sets `decided` on an accepted core.settle, whatever the module's own state still says.
     const settlement = { winner: A, loser: H, method: "organiser" as const, eventId: "e-9" };
-    expect(matchEndFacts(DECLARING, { state: live.state, settlement }, ledger)).toEqual({ decided: true, abandonActive: false });
+    expect(matchEndFacts(DECLARING, { state: live.state, settlement, timeCall: null }, ledger)).toEqual({ decided: true, abandonActive: false });
     const ended = [...ledger, ev(3, "core.forfeit", { by: H, reason: "disqualified" })];
     expect(matchEndFacts(DECLARING, replay(DECLARING, ended), ended).decided).toBe(true);
   });

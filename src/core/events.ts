@@ -139,6 +139,12 @@ export const CoreSettle = z.strictObject({
 });
 export const settledMethod = (m: SettleMethod): `settled_${SettleMethod}` => `settled_${m}`;
 
+// W7a (X-AM-11; RB7-T8, OWNER 323) — the scorer taps Time on a timed americano/mexicano match: the game ends at the score
+// played. Kernel-owned like core.settle: validated and folded here (`TimeCall`, read by `outcomeOf`), NEVER forwarded to
+// module.apply, so the five sports with an americano points entry gain it at once. No score travels with it: the kernel
+// reads the score from the module's own state (`AmericanoDecl.pointsWon`), so the event cannot disagree with the play.
+export const CoreTimeCalled = z.strictObject({});
+
 /** An active settle: who advances, who does not, why, and the event that said so. */
 export interface Settlement {
   readonly winner: string;
@@ -157,8 +163,20 @@ export interface LevelWithdrawal {
   readonly eventId: string;
 }
 
+/** W7a (X-AM-11; RB7-T2 to T4, T7; OWNER 312, 319, 323) — an active `core.time_called`: the score PLAYED when Time was
+ *  called, in the sport's americano points unit (`AmericanoDecl.pointsWon`), kept beside module state like a settle (the
+ *  module never sees the event). `outcomeOf` reads it: the side with more points wins, level is a draw (X-DR-1).
+ *  `entrants` are the fixture's two sides from its lineups, so the outcome can name its winner without a module read. */
+export interface TimeCall {
+  readonly eventId: string;
+  readonly home: number;
+  readonly away: number;
+  readonly entrants: { readonly home: string; readonly away: string };
+}
+
 /** What `outcomeOf` reads from a fold. `expunged` and `levelWithdrawal` are optional so a caller holding only
- *  `{state, settlement}` (a pad re-deriving its settle) still compiles; every fold result carries both. */
+ *  `{state, settlement, timeCall}` (a pad re-deriving its settle) still compiles; every fold result carries both. `timeCall`
+ *  is REQUIRED (W7a I6): a caller that hand-builds these facts and forgets it would read a time-called match as live. */
 export interface FoldedOutcomeFacts<State> {
   readonly state: State;
   readonly settlement: Settlement | null;
@@ -166,6 +184,24 @@ export interface FoldedOutcomeFacts<State> {
   readonly expunged?: boolean;
   /** W2b PF-1 — the admitted withdrawal over a held level result, if any. */
   readonly levelWithdrawal?: LevelWithdrawal | null;
+  /** W7a X-AM-11 — the active Time, if any. */
+  readonly timeCall: TimeCall | null;
+}
+
+/** W7a X-AM-11 — the win method a time-called win carries (`timeCallOutcome`). The kernel writes it for every sport with an
+ *  americano points entry, so each of those declares it, decided in regulation (`winMethodTable`'s `americano` argument). */
+export const TIME_CALLED_METHOD = "time_called";
+
+/** RB7-T2/T3 (X-DR-1): the result a Time leaves — the side ahead on the score played wins, level is a draw (0–0 too, RB7-T4). */
+function timeCallOutcome(t: TimeCall): MatchOutcome {
+  if (t.home === t.away) return { kind: "draw" };
+  const homeAhead = t.home > t.away;
+  return {
+    kind: "win",
+    winner: homeAhead ? t.entrants.home : t.entrants.away,
+    loser: homeAhead ? t.entrants.away : t.entrants.home,
+    method: TIME_CALLED_METHOD,
+  };
 }
 
 /** THE settle precondition (spec §5.1 as amended by controller ruling C12). One predicate for the kernel and the
@@ -175,8 +211,11 @@ export interface FoldedOutcomeFacts<State> {
  *  settle reads as a win and is not settleable again. Ruling D-C5: a decided outcome (any win or award, settled_* and
  *  tiebreak_* included) answers false whatever the module phase still says; after a settle in chess phase "tiebreak"
  *  the module state is untouched and its hook still says pending. */
-export interface SettleFacts { readonly outcome: MatchOutcome | null; readonly abandoned: boolean; readonly state: unknown }
+/** W7a (design §10 call 26): `timeCalled` — an active `core.time_called` is in the ledger. Time is final: its draw is the
+ *  table's result, never settled (absent reads as no Time, which is every fixture outside a timed americano/mexicano). */
+export interface SettleFacts { readonly outcome: MatchOutcome | null; readonly abandoned: boolean; readonly state: unknown; readonly timeCalled?: boolean }
 export function settleApplies(module: { awaitingDecider?(state: never): boolean }, f: SettleFacts): boolean {
+  if (f.timeCalled === true) return false;
   if (isLevelOutcome(f.outcome)) return true;
   if (f.outcome !== null) return false; // decided (D-C5): never re-settled, whatever the phase
   // P1 follow-up: a fixture nobody started has no fold — the console is fed `match_states.state ?? null` — and a
@@ -209,9 +248,9 @@ export function settleOffered(
 
 /** THE outcome of a fold. An expunge abandon (W2b D5) outranks everything — the match left the table, so there is
  *  no outcome. Then a settlement outranks the module's own outcome (a draw it settled, the null of an abandon, a
- *  legacy settled double walkover, D6), then a withdrawal admitted over a held level result (PF-1); otherwise it is
- *  exactly `module.outcome(state)`. Every reader of a fold's outcome calls this (apps/web outcome-readers.test.ts
- *  pins the list). */
+ *  legacy settled double walkover, D6), then a withdrawal admitted over a held level result (PF-1), then an active Time
+ *  (W7a X-AM-11: the module never saw it, so its own outcome is still null); otherwise it is exactly
+ *  `module.outcome(state)`. Every reader of a fold's outcome calls this (apps/web outcome-readers.test.ts pins the list). */
 export function outcomeOf<Cfg, State>(
   module: Pick<FoldableModule<Cfg, State>, "outcome">,
   folded: FoldedOutcomeFacts<State>,
@@ -221,6 +260,8 @@ export function outcomeOf<Cfg, State>(
   if (s !== null) return { kind: "win", winner: s.winner, loser: s.loser, method: settledMethod(s.method) };
   const w = folded.levelWithdrawal;
   if (w != null) return { kind: "award", winner: w.winner, loser: w.loser, reason: "withdrew" };
+  // `!= null`: the field is required, but a hand-built facts object from an older caller (JS, a cast) reads as no Time.
+  if (folded.timeCall != null) return timeCallOutcome(folded.timeCall);
   return module.outcome(folded.state);
 }
 
@@ -235,15 +276,17 @@ export function outcomeOf<Cfg, State>(
  *  scoreline. So the headline and the table cannot disagree; `forfeit-credit.test.ts` sweeps every module for a
  *  walkover and a retirement (Task 13 review C1, which found the three set kernels reading played sets).
  *  Every module keeps its decision in `state.outcome`; a state without that field is refused rather than silently
- *  left on the draw. A settlement is deliberately NOT overlaid: a settled level game shows the score that was played. */
+ *  left on the draw. A settlement is deliberately NOT overlaid: a settled level game shows the score that was played.
+ *  W7a X-AM-11: an active Time is overlaid the same way — the score played, with the time-called result as the module's
+ *  decision, so a module renders it as any decided state of its own (the module never saw the Time). */
 export function summaryOf<State>(
   module: { summary(state: State): ScoreSummary; outcome(state: State): MatchOutcome | null },
   folded: FoldedOutcomeFacts<State>,
 ): ScoreSummary {
-  if (folded.levelWithdrawal == null) return module.summary(folded.state);
+  if (folded.levelWithdrawal == null && folded.timeCall == null) return module.summary(folded.state);
   const state: unknown = folded.state;
   if (typeof state !== "object" || state === null || !("outcome" in state)) {
-    throw new Error("summaryOf: the module's state has no `outcome` field, so a withdrawal over its level result cannot be shown");
+    throw new Error("summaryOf: the module's state has no `outcome` field, so a withdrawal over its level result or a time call cannot be shown");
   }
   return module.summary({ ...state, outcome: outcomeOf(module, folded) } as State);
 }
@@ -289,12 +332,14 @@ export const CORE_EVENT_SCHEMAS = {
   "core.lineup.position": LineupPositionChange,
   "core.lineup.retirement": LineupRetirement,
   "core.lineup.entry": LineupEntry,
+  // W7a (X-AM-11) — kernel-owned, folded beside module state (outcomeOf).
+  "core.time_called": CoreTimeCalled,
 } as const;
 
 export type CoreEventType = keyof typeof CORE_EVENT_SCHEMAS;
 
 // Payload union modules see in apply(): EventEnvelope<Ev | CoreEv> (spec 03 §3).
-// core.void, core.suspend, core.resume, core.settle (W2a) and the whole
+// core.void, core.suspend, core.resume, core.settle (W2a), core.time_called (W7a) and the whole
 // core.lineup.* family are absent on purpose — the kernel resolves all of them
 // before a module sees anything. A module reads the RESULT of a lineup change (FoldContext.squads,
 // or the onLineup hook), never the event.
@@ -329,9 +374,9 @@ export function isCoreEventType(type: string): type is CoreEventType {
 // Exported for ONE reader beyond this file: the fold's invariant test (review
 // N1) injects a type with no kernel branch here to reach the dispatch's final
 // `else`, which throws. Nothing in production may mutate it.
-export const KERNEL_OWNED_CORE: readonly string[] = ["core.suspend", "core.resume", "core.settle"];
+export const KERNEL_OWNED_CORE: readonly string[] = ["core.suspend", "core.resume", "core.settle", "core.time_called"];
 
-/** True for a type the kernel always folds itself: suspend, resume, settle and the lineup family. */
+/** True for a type the kernel always folds itself: suspend, resume, settle, time called (W7a) and the lineup family. */
 export function isKernelOwnedEventType(type: string): boolean {
   return KERNEL_OWNED_CORE.includes(type) || isLineupEventType(type);
 }
@@ -351,16 +396,18 @@ export function admitsLineupEvents(module: { readonly lineupPolicy?: unknown }):
 }
 
 /** `isKernelOwnedEventType`, plus its two CONDITIONAL members, each an event the module would refuse:
- *  - `core.finalize` on a settled fixture the module has not decided (a settled abandon, a settled pending
- *    tie-break; plan finding 21);
+ *  - `core.finalize` on a settled or time-called fixture the module has not decided (a settled abandon, a settled pending
+ *    tie-break; plan finding 21; W7a: the module never saw the Time, so its own state is still undecided);
  *  - W2b PF-1: `core.forfeit{reason:"withdrew"}` over an unsettled LEVEL result (X-WD-1) — the module is already
  *    decided, so the kernel folds it beside module state (`LevelWithdrawal`).
  *  `settled` = an active `core.settle` precedes the event; an accepted ledger holds at most one, and at most one
- *  admitted withdrawal (the fold refuses a second: the outcome is no longer level). */
+ *  admitted withdrawal (the fold refuses a second: the outcome is no longer level). `timeCalled` = an active
+ *  `core.time_called` precedes it (W7a I6, REQUIRED: a replay loop that forgot it would hand the finalize after a Time to
+ *  the module, which refuses it). */
 export function kernelOwnsEvent<State>(
   module: { outcome(state: State): MatchOutcome | null },
   event: { readonly type: string; readonly payload?: unknown },
-  folded: { readonly state: State; readonly settled: boolean },
+  folded: { readonly state: State; readonly settled: boolean; readonly timeCalled: boolean },
 ): boolean {
   if (isKernelOwnedEventType(event.type)) return true;
   const forfeit = event.type === "core.forfeit";
@@ -369,7 +416,7 @@ export function kernelOwnsEvent<State>(
   const moduleOutcome = module.outcome(folded.state);
   return forfeit
     ? !folded.settled && isLevelOutcome(moduleOutcome) && forfeitReasonOf(event.payload) === "withdrew"
-    : folded.settled && moduleOutcome === null;
+    : (folded.settled || folded.timeCalled) && moduleOutcome === null;
 }
 
 /** W2b (plan D3) — a module that declares no `walkoverPhases` records a walkover only before play (Appendix A
@@ -381,7 +428,7 @@ const DEFAULT_WALKOVER_PHASES: readonly ForfeitPhase[] = ["pre"];
  * active `core.start`. THE one reading: the fold's phase guard asks it of the active ledger before each forfeit, and the
  * console's forfeit dialog asks it of the fixture's ledger through `forfeitAdmission`'s `playRecorded`.
  *  - Every type the kernel registers (CORE_EVENT_SCHEMAS: start, void, forfeit, abandon, finalize, note, award,
- *    suspend, resume, settle and the five `core.lineup.*` types) is the kernel's own or an annotation — never play. Any
+ *    suspend, resume, settle, time_called and the five `core.lineup.*` types) is the kernel's own or an annotation — never play. Any
  *    other type is the module's namespace (`<sport>.*`, validated by its own schema) and is play.
  *  - A sport event BEFORE the start (a pre-kick-off card, a hockey suspension, a generic score) is not play: the ruling
  *    counts what follows Start, as every module's own phase does (each still reads "pre" there).
@@ -460,8 +507,11 @@ function doubleWalkoverAdmitted(phase: Exclude<ForfeitPhase, "over">, allowed: r
 export function forfeitAdmission<State>(
   module: { forfeitPhase(state: State): ForfeitPhase; walkoverPhases?: readonly ForfeitPhase[] },
   state: State,
-  facts: { readonly playRecorded: boolean },
+  facts: { readonly playRecorded: boolean; readonly timeCalled?: boolean },
 ): { phase: ForfeitPhase; reasons: ForfeitReason[]; both: boolean } {
+  // W7a (design §10 call 26): an active Time is final, so the fold refuses every forfeit after it (time_called_final). The
+  // module never saw the Time and still reads its own phase as live, so this fact (absent = no Time) answers "over" first.
+  if (facts.timeCalled === true) return { phase: "over", reasons: [], both: false };
   const phase = module.forfeitPhase(state);
   if (phase === "over") return { phase, reasons: [], both: false };
   const reasons = forfeitReasonsAllowed(phase, module.walkoverPhases ?? DEFAULT_WALKOVER_PHASES, facts.playRecorded);
@@ -679,8 +729,56 @@ export function isStrictFold(ctx?: FoldContext): boolean {
   return ctx?.strict !== false;
 }
 
+/**
+ * W7a (design §5.1, §9.1; rulebook RB7-S2 to RB7-S5; rows X-AM-9, X-AM-10) — a sport's entry in the americano/mexicano
+ * points table: the strategy table keyed by sport, declared on the sport's own module and read by nobody's if/else.
+ * Declared by carrom, generic, badminton, tabletennis and tennis; no other module (RB7-S3: a sport without one is refused
+ * for americano/mexicano). No variant is added or defaulted (OWNER 329): every hook reads the RESOLVED cfg, the division's
+ * variant with the stage's match-scope rules merged in by the app.
+ */
+export interface AmericanoDecl<Cfg, State> {
+  /** RB7-S5: whether this cfg has a points unit at all. Absent = every cfg (only generic declares it: `resultMode` "score"). */
+  admits?(cfg: Cfg): boolean;
+  /** Designer's call I7: the fixture is a timed americano/mexicano match, the `timed: true` flag the server writes into its cfg. */
+  timed(cfg: Cfg): boolean;
+  /** RB7-S2, S4: the smallest unit each side won, summed across every game or set played; never an award score. */
+  pointsWon(state: State): { home: number; away: number };
+}
+
+/** The one reader of the cfg's `timed` flag (I7): every declaring module's `AmericanoDecl.timed` is this function. */
+export function timedFlag(cfg: { readonly timed?: true }): boolean {
+  return cfg.timed === true;
+}
+
+/**
+ * Designer's call I7 — may a Time be called on this fixture? ONE predicate for the kernel, the server and the pad (the
+ * `settleOffered` pattern): the module declares a points entry, the entry admits the cfg, and the cfg is timed. `cfg` is
+ * the fixture's resolved cfg; a missing one (null or undefined) reads as `{}`, so it answers false instead of throwing.
+ */
+export function timeCallAdmitted(module: { americano?: AmericanoDecl<never, never> }, cfg: unknown): boolean {
+  return timeCallRefusal(module, cfg) === null;
+}
+
+/** Why a Time is refused on this fixture, or null when it is admitted: `timeCallAdmitted`'s one reading, with the reason the
+ *  fold names (designer's call I7). No points entry, or one that does not admit the cfg (generic `win_loss`, RB7-S5):
+ *  "time_called_unsupported"; a cfg not flagged timed: "time_called_not_timed". */
+function timeCallRefusal(module: { americano?: AmericanoDecl<never, never> }, cfg: unknown): "time_called_unsupported" | "time_called_not_timed" | null {
+  const decl = module.americano;
+  const resolved = (cfg ?? {}) as never;
+  if (decl === undefined || decl.admits?.(resolved) === false) return "time_called_unsupported";
+  return decl.timed(resolved) ? null : "time_called_not_timed";
+}
+
+/** The sport a refusal names: the module's registry key (a hand-built fake has none). */
+function sportOf(module: object): string {
+  const key = (module as { readonly key?: unknown }).key;
+  return typeof key === "string" ? key : "unknown";
+}
+
 export interface FoldableModule<Cfg = unknown, State = unknown> {
   init(cfg: Cfg, lineups: LineupPair): State;
+  /** W7a — the sport's americano/mexicano points entry (`AmericanoDecl`). Absent = the sport has no points unit. */
+  readonly americano?: AmericanoDecl<Cfg, State>;
   // `ctx` is optional so the eight modules with no cfg-derived refusal inside
   // apply() need not move at all; the three that have one read it (see
   // isStrictFold).
@@ -854,6 +952,36 @@ const POST_DECISION_CORE: readonly string[] = ["core.note", "core.finalize", "co
 // reaches the loop).
 const ADMITTED_WHILE_ENDING_PENDING: readonly string[] = ["core.forfeit", "core.abandon"];
 
+// W7a design §10 call 26 (designer's call I5): Time is FINAL. After an active `core.time_called` the ledger takes only these,
+// and a `core.void` of that Time (judged by `refuseVoidAfterTime`: voids never reach the loop). Everything else — a sport
+// event, a second Time, a forfeit of any reason (PF-1 included: RB7-T2, the score stands), a settle, an abandon, an award, a
+// void of any other event — is ALREADY_DECIDED { reason: "time_called_final" }, strict or not.
+const ADMITTED_AFTER_TIME: readonly string[] = ["core.finalize", "core.note"];
+
+/** The `time_called_final` refusal, for the event `eventId` recorded while a Time is active. */
+function timeCalledFinal(eventId: string, what: string): EngineError {
+  return new EngineError(
+    "ALREADY_DECIDED",
+    `${what} rejected: Time was called and the score stands — only a note, the finalize or a void of the Time itself is recorded after it`,
+    { eventId, reason: "time_called_final" },
+  );
+}
+
+/** Design §10 call 26, the void half: a `core.void` recorded while a Time is active may strike that Time (play reopens) and
+ *  nothing else. Walked over the RAW ledger in order, because `resolveVoids` strips every void before the fold loop sees
+ *  one: a Time is active from its own event until the void that strikes it. Not gated on `strict`, like the rest of the
+ *  terminal rule (no ledger written before W7a holds a Time). */
+function refuseVoidAfterTime(events: readonly EventEnvelope[]): void {
+  let liveTime: string | null = null;
+  for (const event of events) {
+    if (event.type === "core.time_called") liveTime = event.id;
+    else if (event.type === "core.void" && liveTime !== null) {
+      if (event.voids !== liveTime) throw timeCalledFinal(event.id, `core.void of "${String(event.voids)}"`);
+      liveTime = null;
+    }
+  }
+}
+
 /** An open stoppage: play has been suspended and not yet resumed. */
 export interface MatchStoppage {
   /** As the official recorded it ("floodlight failure"); never adjudicated. */
@@ -888,6 +1016,8 @@ const DURING_STOPPAGE: readonly string[] = [
   "core.finalize",
   // W2a finding 4: a settle closes an abandon that left the stoppage open.
   "core.settle",
+  // W7a (X-AM-11): the round's time runs out whether play is stopped or not; Time ends the match, which closes the stoppage.
+  "core.time_called",
   // S3/W4b (#426) — a lineup change during a stoppage is not a claim that play
   // happened; it is the commonest thing that happens while play is stopped. An
   // injury stoppage exists precisely so the replacement can be made, and
@@ -917,6 +1047,9 @@ const DURING_STOPPAGE: readonly string[] = [
 //     `payload.at` may not be stamped earlier than the newest accepted stamp
 //     (NON_MONOTONIC_TIME). Equal stamps are legal; unstamped events are
 //     unconstrained, so every stream recorded before this wave is unaffected.
+//  7. Time is final (W7a, design §10 call 26) — after an active core.time_called
+//     only a note, the finalize and the Time's own void are accepted; anything
+//     else is ALREADY_DECIDED { reason: "time_called_final" }.
 export function foldMatch<Cfg, State>(
   module: FoldableModule<Cfg, State>,
   cfg: Cfg,
@@ -932,7 +1065,8 @@ export function foldMatch<Cfg, State>(
  *  returns, because core.suspend / core.resume never reach the module.
  *
  *  W2b adds two facts beside the state, both read by `outcomeOf`: `expunged` (D5 — an active abandon carries
- *  `expunge: true`) and `levelWithdrawal` (PF-1 — a withdrawal the kernel admitted over a held level result). */
+ *  `expunge: true`) and `levelWithdrawal` (PF-1 — a withdrawal the kernel admitted over a held level result). W7a adds
+ *  `timeCall` (X-AM-11 — the active Time and the score played when it was called). */
 export function foldMatchWithStoppage<Cfg, State>(
   module: FoldableModule<Cfg, State>,
   cfg: Cfg,
@@ -946,8 +1080,10 @@ export function foldMatchWithStoppage<Cfg, State>(
   settlement: Settlement | null;
   expunged: boolean;
   levelWithdrawal: LevelWithdrawal | null;
+  timeCall: TimeCall | null;
 } {
   const active = resolveVoids(events);
+  refuseVoidAfterTime(events);
   const strictFromSeq = opts?.strictFromSeq;
   const forfeitAward = opts?.forfeitAward;
   const onFolded = opts?.onFolded;
@@ -968,6 +1104,9 @@ export function foldMatchWithStoppage<Cfg, State>(
   let expunged = false;
   let started = false;
   let levelWithdrawal: LevelWithdrawal | null = null;
+  // W7a X-AM-11: the active Time, kept beside module state (outcomeOf reads it); from the ACTIVE ledger, so its void clears it.
+  let timeCall: TimeCall | null = null;
+  const admittedAfterTime = new Set(ADMITTED_AFTER_TIME);
   const walkoverPhases = module.walkoverPhases ?? DEFAULT_WALKOVER_PHASES;
   // W2e X-SE-1: the latest live end-level sanction (`latestEndingSanction`, the step `pendingEndingSanction` walks), over
   // the ACTIVE ledger, so a void of the sanction moves it. Whether it is still pending is `endingPending`'s one answer.
@@ -1040,6 +1179,27 @@ export function foldMatchWithStoppage<Cfg, State>(
         { eventId: event.id, seq: event.seq, type: event.type },
       );
     }
+    // W7a designer's call I7 (design §10 call 25) — Time only on a timed match of a sport with an americano points entry,
+    // refused before any state guard: the answer is the sport's and the cfg's, not the moment's. A sport with NO entry is
+    // refused on every fold (no ledger of such a sport was ever accepted with a Time, and there is no score to read); the
+    // cfg-derived halves (generic `win_loss`, a cfg not flagged `timed`) on the write path only, like the lineup refusal
+    // above: a replay whose cfg has since lost the flag still folds the Time that was admitted.
+    if (event.type === "core.time_called") {
+      const refusal = module.americano === undefined ? "time_called_unsupported" : strict ? timeCallRefusal(module, cfg) : null;
+      if (refusal !== null) {
+        throw new EngineError(
+          "INVALID_EVENT",
+          refusal === "time_called_unsupported"
+            ? `core.time_called rejected: ${sportOf(module)} has no americano points unit under this config, so a Time has no score to stand on`
+            : "core.time_called rejected: this match is not a timed americano/mexicano match",
+          { eventId: event.id, reason: refusal, sport: sportOf(module) },
+        );
+      }
+    }
+    // W7a design §10 call 26 — guarantee 7: Time is final. Not gated on `strict`, like guarantee 4 beside which it stands;
+    // ABOVE every other state guard, so whatever arrives after a Time answers this one refusal (a forfeit never reaches
+    // PF-1's withdrawal-over-a-level-result: the score stands, RB7-T2).
+    if (timeCall !== null && !admittedAfterTime.has(event.type)) throw timeCalledFinal(event.id, `event "${event.type}"`);
     // W2e X-SE-1 (D3 (1)) — a sanction at a level the sport declares as match-ending waits for its ending, recorded as
     // its own event. Until then the write path takes only that ending or an abandon. `strict` only, in the shape of the
     // refusal above: a ledger written before W2e with play after a black card was accepted then, and replays exactly as
@@ -1071,11 +1231,11 @@ export function foldMatchWithStoppage<Cfg, State>(
     // an abandon or a finalize — is the decider's own refusal, checked ABOVE
     // guarantee 4 so a decided fixture never answers ALREADY_DECIDED for it.
     // Not gated on `strict`, like guarantee 4 and the settle precondition.
-    if (deciderTypes.has(event.type) && !deciderPending(module, { state, settlement, expunged, levelWithdrawal })) {
+    if (deciderTypes.has(event.type) && !deciderPending(module, { state, settlement, expunged, levelWithdrawal, timeCall })) {
       throw new EngineError(
         "TIEBREAK_NOT_APPLICABLE",
         `event "${event.type}" rejected: no tie-break is pending — it follows only a drawn knockout game that nothing has decided yet`,
-        { eventId: event.id, outcome: outcomeOf(module, { state, settlement, expunged, levelWithdrawal }) },
+        { eventId: event.id, outcome: outcomeOf(module, { state, settlement, expunged, levelWithdrawal, timeCall }) },
       );
     }
     // W2b D4 (X-AB-4) — a forfeit while an unvoided abandon is active. ABOVE guarantee 4 on purpose: a football
@@ -1099,7 +1259,7 @@ export function foldMatchWithStoppage<Cfg, State>(
       decided &&
       event.type === "core.forfeit" &&
       forfeitReasonOf(event.payload) === "withdrew" &&
-      isLevelOutcome(outcomeOf(module, { state, settlement, expunged, levelWithdrawal }));
+      isLevelOutcome(outcomeOf(module, { state, settlement, expunged, levelWithdrawal, timeCall }));
     if (decided && !postDecision.has(event.type) && !withdrawalOverLevel) {
       throw new EngineError(
         "ALREADY_DECIDED",
@@ -1220,7 +1380,7 @@ export function foldMatchWithStoppage<Cfg, State>(
         throw new EngineError("INVALID_EVENT", `core.forfeit by "${by}" is neither side of this fixture`, { eventId: event.id });
       }
       levelWithdrawal = { winner: by === home ? away : home, loser: by, eventId: event.id };
-    } else if (!kernelOwnsEvent(module, event, { state, settled: settlement !== null })) {
+    } else if (!kernelOwnsEvent(module, event, { state, settled: settlement !== null, timeCalled: timeCall !== null })) {
       // W2a I-1: ONE gate decides what the module sees — `kernelOwnsEvent`,
       // the same predicate every replay loop outside the engine must skip on.
       // The seam reaches the module too. Three of the eleven re-validate the
@@ -1253,9 +1413,10 @@ export function foldMatchWithStoppage<Cfg, State>(
       // X-ST-1 precondition (spec §5.1). Not gated on `strict` (D2): the
       // module outcome it reads is folded against the frozen cfg, and the
       // shape "level, or abandoned with nothing" does not move with cfg.
-      const effective = outcomeOf(module, { state, settlement, expunged, levelWithdrawal });
+      const effective = outcomeOf(module, { state, settlement, expunged, levelWithdrawal, timeCall });
       // W2b D5: an expunged match left the table — there is nothing to settle (void the abandon first). Without this
       // the settle would be accepted and read as nothing, since `outcomeOf` answers null while expunged.
+      // (no `timeCalled` here: a settle after a Time never reaches this branch, guarantee 7 refuses it above)
       const applies = !expunged && settleApplies(module, { outcome: effective, abandoned: abandonActive, state });
       // W2b D6 (finding 4): a settle recorded before W2b over a chess double forfeit — then a held no_result, now a
       // double walkover — still REPLAYS, and the settlement wins. A new write of it is refused like any other.
@@ -1278,6 +1439,24 @@ export function foldMatchWithStoppage<Cfg, State>(
         throw new EngineError("INVALID_EVENT", `core.settle winner "${p.winner}" is neither side of this fixture`, { eventId: event.id });
       }
       settlement = { winner: p.winner, loser: p.winner === home ? away : home, method: p.method, eventId: event.id };
+      decided = true;
+      stoppage = null;
+      // kernel-owned: the module never sees it
+    } else if (event.type === "core.time_called") {
+      // W7a X-AM-11 (RB7-T2 to T4, T7). Guarantee 4 above already refused a Time on a match the module decided (the target
+      // came first, RB7-T7); the sport and cfg were judged at the top of the loop. Two phases remain, neither cfg-derived, so
+      // judged on every fold: before an active `core.start` there is no play to stand on, and an active abandon stopped the
+      // match (its settle or its void decides what happens next, not a Time).
+      if (!started || abandonActive) {
+        throw new EngineError(
+          "WRONG_PHASE",
+          started ? "core.time_called rejected: this match was abandoned — settle it, or void the abandon first" : "core.time_called rejected: the match has not started",
+          { eventId: event.id, ...(started ? { abandoned: true } : { started: false }) },
+        );
+      }
+      // `americano` is declared: the refusal at the top of the loop answers for a module without one, on every fold.
+      const points = (module.americano as AmericanoDecl<Cfg, State>).pointsWon(state);
+      timeCall = { eventId: event.id, home: points.home, away: points.away, entrants: { home: lineups.home.entrantId, away: lineups.away.entrantId } };
       decided = true;
       stoppage = null;
       // kernel-owned: the module never sees it
@@ -1337,9 +1516,10 @@ export function foldMatchWithStoppage<Cfg, State>(
       }
       // kernel-owned: the module never sees it
     } else if (event.type === "core.finalize") {
-      // kernelOwnsEvent's one CONDITIONAL member — core.finalize on a settled
-      // fixture the module has not decided (a settled abandon, a settled pending
-      // tie-break): modules refuse to finalize an undecided state (plan finding 21).
+      // kernelOwnsEvent's one CONDITIONAL member — core.finalize on a settled or
+      // time-called fixture the module has not decided (a settled abandon, a settled
+      // pending tie-break, W7a's Time): modules refuse to finalize an undecided state
+      // (plan finding 21).
       // kernel-owned: the module never sees it
     } else {
       // Review N1: an assumption is a guard. kernelOwnsEvent claimed this type and
@@ -1358,5 +1538,5 @@ export function foldMatchWithStoppage<Cfg, State>(
     // exactly like a module event — see `FoldOptions.onFolded`.
     onFolded?.(state, event, squads);
   }
-  return { state, stoppage, squads, settlement, expunged, levelWithdrawal };
+  return { state, stoppage, squads, settlement, expunged, levelWithdrawal, timeCall };
 }

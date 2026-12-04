@@ -4,7 +4,9 @@
 // the kernel's `SETTLE_METHODS`) and from the golden corpora's recorded folds — never from `decidedInFor` or from the
 // declaration under test.
 import { describe, expect, it } from "vitest";
-import { SETTLE_METHODS, settledMethod } from "../core/events.ts";
+import { SETTLE_METHODS, foldMatchWithStoppage, outcomeOf, settledMethod } from "../core/events.ts";
+import { lineupFromCatalog, makeEnvelope } from "../testkit/helpers.ts";
+import { AM_AWAY, AM_HOME, americanoCfgOf, timeScriptsOf } from "./americano-scripts.testkit.ts";
 import { BRACKET_KINDS, DRAW_KINDS, MatchOutcome, OUTCOME_KINDS, StageKind } from "../core/types.ts";
 import { FOLD_EPOCH } from "../sport/fold-epoch.ts";
 import type { AnySportModule } from "../sport/module.ts";
@@ -221,6 +223,38 @@ describe("W2d Task 1: decidedInFor — a pure function of the stored outcome", (
     expect(decidedInFor(refusing, { kind: "draw" })).toBeNull();
     expect(() => decidedInFor(football, win("bogus"))).toThrowError(expect.objectContaining({ code: "CONFIG_INVALID" }));
     expect(() => decidedInFor(hockey, win("super_over"))).toThrowError(expect.objectContaining({ code: "CONFIG_INVALID" }));
+  });
+
+  it("W7a X-AM-11 (review C1) a win the KERNEL writes decides through every sport that can reach it: a real time-called win, folded, is in each declaring sport's outcomeMethods and decided in regulation; a sport with no americano entry declares no such method (5 + 6)", () => {
+    // The method is read off the fold's own outcome, never typed here: what `outcomeOf` writes for a Time with a leader.
+    let declaring = 0;
+    let refusing = 0;
+    let method: string | undefined;
+    const n = forEachSport(({ module }) => {
+      if (module.americano === undefined) return;
+      const s = timeScriptsOf(module.key);
+      const cfg = americanoCfgOf(module, { rules: { ...s.rules, timed: true } });
+      const lineups = { home: lineupFromCatalog(module.positions, AM_HOME), away: lineupFromCatalog(module.positions, AM_AWAY) };
+      const events = [...s.lead.events, { type: "core.time_called", payload: {} }].map((e, i) => makeEnvelope(i + 1, e));
+      const outcome = outcomeOf(module as never, foldMatchWithStoppage(module as never, cfg as never, lineups, events, { strictFromSeq: 1 }));
+      expect(outcome?.kind, module.key).toBe("win");
+      const written = outcome?.kind === "win" ? outcome.method : undefined;
+      expect(written, `${module.key}: the kernel names its method`).toBeDefined();
+      method ??= written;
+      expect(written, "one method for every sport").toBe(method);
+      expect(module.outcomeMethods, module.key).toContain(written);
+      expect(decidedInFor(module, outcome), module.key).toBe("regulation");
+      declaring++;
+    });
+    expect(n).toBe(SPORTS);
+    expect(declaring).toBe(5);
+    forEachSport(({ module }) => {
+      if (module.americano !== undefined) return;
+      expect(module.outcomeMethods, `${module.key}: a Time is refused here, so its win is never written`).not.toContain(method);
+      expect(() => decidedInFor(module, win(method)), module.key).toThrowError(expect.objectContaining({ code: "CONFIG_INVALID" }));
+      refusing++;
+    });
+    expect(refusing).toBe(SPORTS - 5);
   });
 
   it("X-PT-2 every win the golden corpora recorded decides through its own module (the real fold's output, every sport, counted)", () => {

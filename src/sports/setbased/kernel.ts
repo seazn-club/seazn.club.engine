@@ -12,6 +12,8 @@ import {
   forfeitOf,
   isStrictFold,
   resolveVoids,
+  timedFlag,
+  type AmericanoDecl,
   type CoreEv,
   type EventEnvelope,
 } from "../../core/events.ts";
@@ -113,12 +115,20 @@ export interface SetBasedParams {
   records: SetBasedRecordFlags;
 }
 
+/** W7a (designer's call I7) — the cfg flag the server writes on a timed americano/mexicano fixture; absent = not timed.
+ *  Read by the kernel's Time admission alone (W7a T8): optional with NO default, so no recorded config or frozen state gains a key. Declared
+ *  only by a preset with an americano entry (`SetBasedPreset.americano`): volleyball's schema does not carry it. */
+const TIMED_SHAPE = { timed: z.literal(true).optional() };
+
 // Builds a preset's config schema (defaults = its shipped/first variant).
 // Refinements are the kernel's hard invariants: odd bestOf (so ⌈bestOf/2⌉ has a
-// unique decider) and cap ≥ target.
-function makeConfigSchema(defaults: SetBasedParams) {
+// unique decider) and cap ≥ target. `timed` adds TIMED_SHAPE (a preset with an
+// americano entry). The cast widens the shape's TYPE only: a schema without the
+// key outputs a cfg with no `timed`, which `SetBasedCfg`'s optional key admits.
+function makeConfigSchema(defaults: SetBasedParams, timed: boolean) {
   return z
     .object({
+      ...((timed ? TIMED_SHAPE : {}) as typeof TIMED_SHAPE),
       bestOf: z.number().int().positive().default(defaults.bestOf),
       setTo: z.number().int().positive().default(defaults.setTo),
       finalSetTo: z.number().int().positive().default(defaults.finalSetTo),
@@ -146,7 +156,7 @@ function makeConfigSchema(defaults: SetBasedParams) {
     });
 }
 
-export type SetBasedCfg = SetBasedParams;
+export type SetBasedCfg = SetBasedParams & { timed?: true };
 
 // ---------------------------------------------------------------------------
 // Events — spec 04 §3.2 / §4 / §5
@@ -1674,7 +1684,24 @@ export interface SetBasedPreset {
   /** W2c (spec §4.1 as amended) — who may set which cfg key; the three shipped sports spread `SET_RULE_KEYS`. Optional
    *  only so hand-built test presets compile: the X-SR-1 sweep (`sport/rule-keys.test.ts`) fails a builtin without it. */
   ruleKeys?: RuleKeys;
+  /**
+   * W7a (RB7-S2, S3; X-AM-9) — the sport's americano/mexicano points entry, declared by the sport itself (badminton and
+   * table tennis pass `SET_AMERICANO`); the module carries it as `americano`, and its cfg schema gains `timed`. Omitted =
+   * the sport has no points unit and is refused for americano/mexicano: volleyball, a team sport (RB7-S3).
+   */
+  americano?: AmericanoDecl<SetBasedCfg, SetBasedState>;
 }
+
+/** W7a (RB7-S2, S4; X-AM-9, X-AM-10) — each side's points summed across every set (game) played, the open one included,
+ *  whatever `bestOf` and `setTo` the resolved cfg holds. A `game.summary` banks its set's points as rallies do (RB7-S8);
+ *  a forfeit writes no set, so a walkover before play reads 0–0. */
+export function sumSets(state: SetBasedState): { home: number; away: number } {
+  return state.sets.reduce((sum, set) => ({ home: sum.home + set.home, away: sum.away + set.away }), { home: 0, away: 0 });
+}
+
+/** The set kernel's americano/mexicano entry, for a preset whose unit is the point (badminton's rally points, table
+ *  tennis's points): `sumSets`, timed by the cfg flag. */
+export const SET_AMERICANO: AmericanoDecl<SetBasedCfg, SetBasedState> = { timed: timedFlag, pointsWon: sumSets };
 
 function makeMetrics(unit: { one: string; many: string }): MetricSpec[] {
   // doc 09 §2: the public table shows sets won/lost plus the cascade-derived
@@ -2307,7 +2334,7 @@ export function makeSetBasedModule(
    *  object literal the Stryker split names (`makeSetBasedModule.onLineup`). */
   self: () => StatsPlayDeclaration,
 ): SetBasedModule {
-  const configSchema = makeConfigSchema(preset.defaults);
+  const configSchema = makeConfigSchema(preset.defaults, preset.americano !== undefined);
   const rallyType = `${preset.key}.rally`;
   const summaryType = `${preset.key}.${preset.coarseEventType}`;
   const timeoutType = `${preset.key}.timeout`;
@@ -2557,6 +2584,8 @@ export function makeSetBasedModule(
     variants: preset.variants,
     ruleKeys: preset.ruleKeys,
     ...(preset.entrantModel === undefined ? {} : { entrantModel: preset.entrantModel }),
+    // W7a X-AM-9 — the sport's americano/mexicano points entry (see `SetBasedPreset.americano`).
+    ...(preset.americano === undefined ? {} : { americano: preset.americano }),
     // W2e X-SE-1 — the sanction levels that end a match or prompt (see `SetBasedPreset.sanctionEnding`).
     ...(preset.sanctionEnding === undefined ? {} : { sanctionEnding: preset.sanctionEnding }),
     // W2e ruling 31 (VB-CF-1, TT-CF-1) — the write doors' set-target floor (see `SetBasedPreset.minSetTo`).
@@ -2764,8 +2793,16 @@ export function makeSetBasedModule(
           const at = (side: Side): StandingsDelta => ({ ...build(side, 0, 1, 0), metrics: creditedMetrics(sideMetrics(state, side), credit, side) });
           return [at("home"), at("away")];
         }
-        // Set-based sports always produce a winner (§3.3 supportsDraws = false);
-        // abandon leaves the outcome null, so no draw/tie/no_result reaches here.
+        case "draw":
+          // W7a (X-AM-11; X-DR-1 as amended, ruling 312) — this sport never ends level by play (`supportsDraws` stays false)
+          // and a settle names a winner, so the one draw that reaches here is a Time called at a level score, which only a
+          // sport with an americano points entry admits. Ranked as carrom and generic rank a draw: played 1, drawn 1, the
+          // metrics as played. It pays 0 each: the table's points price a decided match only, and an americano/mexicano
+          // table pays the pair's americano points (`americanoPairPoints`), not these.
+          if (preset.americano === undefined) invalid(`set-based module cannot rank outcome "${outcome.kind}"`);
+          return [{ ...build("home", 0, 0, 0), drawn: 1 }, { ...build("away", 0, 0, 0), drawn: 1 }];
+        // Set-based sports always produce a winner by play (§3.3 supportsDraws = false); abandon leaves the outcome null,
+        // so no tie or no_result reaches here, and a draw only from a Time (above).
         default:
           invalid(`set-based module cannot rank outcome "${outcome.kind}"`);
       }
@@ -2778,8 +2815,9 @@ export function makeSetBasedModule(
     supportsDraws(_cfg, _stage: StageKind) {
       return false;
     },
-    // W2d (spec §5.2; X-PT-2) — a match is won on sets, in regulation, and never ends level (`supportsDraws` above).
-    ...winMethodTable(preset.key, { regulation: "regulation" }),
+    // W2d (spec §5.2; X-PT-2) — a match is won on sets, in regulation, and never ends level by play (`supportsDraws` above);
+    // W7a: a preset with an americano entry also declares the kernel's `time_called` win, in regulation.
+    ...winMethodTable(preset.key, { regulation: "regulation" }, preset.americano),
     reachableDecidedIn: () => new Set<DecidedIn>(["regulation"]),
     reachableResultKinds: () => new Set<"draw" | "tie" | "noResult">(),
     // The table pays by set score (`pointsMap`): the winner's majority of `bestOf` against each losing count below it.

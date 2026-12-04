@@ -3,7 +3,7 @@
 // declaredPointsSets; arbitraryEvent/coarsen hooks from spec 03 §6 + §9.6).
 import { z } from "zod";
 import { EngineError } from "../core/errors.ts";
-import { SETTLE_METHODS, settledMethod, type CoreEv, type EventEnvelope, type FoldableModule, type FoldContext } from "../core/events.ts";
+import { SETTLE_METHODS, TIME_CALLED_METHOD, settledMethod, type CoreEv, type EventEnvelope, type FoldableModule, type FoldContext } from "../core/events.ts";
 import type { LineupPolicy, SquadState } from "../core/lineup.ts";
 import type { SanctionEndingDecl } from "../core/sanction-ending.ts";
 // W2e — a sport author declares `sanctionEnding` here; the type lives in core, which the fold reads it from.
@@ -802,13 +802,18 @@ export const SHARED_WIN_METHODS: readonly string[] = Object.freeze([...SETTLE_ME
  * W2d (X-PT-2) — a sport's `outcomeMethods` and `decidedInOf` from ONE table, so the list and the lookup cannot drift: the
  * sport's own methods, then `SHARED_WIN_METHODS`, each of those in regulation. `decidedInOf` answers a declared method only;
  * any other string, a prototype key included, is refused CONFIG_INVALID and never read as regulation.
+ * W7a (X-AM-11) — `americano` is the sport's americano points entry (`module.americano`), passed as the module carries it: a
+ * sport that declares one can end on a Time, whose win the KERNEL writes as `time_called` (`TIME_CALLED_METHOD`), decided in
+ * regulation (the game simply stopped). A sport without one is refused a Time, so its table never holds the method.
  */
 export function winMethodTable(
   sport: string,
   own: Readonly<Record<string, DecidedIn>>,
+  americano?: object,
 ): Pick<AnySportModule, "outcomeMethods" | "decidedInOf"> {
   const table = new Map<string, DecidedIn>(Object.entries(own));
   for (const method of SHARED_WIN_METHODS) table.set(method, "regulation");
+  if (americano !== undefined) table.set(TIME_CALLED_METHOD, "regulation");
   return {
     outcomeMethods: Object.freeze([...table.keys()]),
     decidedInOf(method) {

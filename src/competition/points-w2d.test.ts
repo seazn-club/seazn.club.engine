@@ -28,6 +28,7 @@ import { tabletennis } from "../sports/setbased/tabletennis.ts";
 import { volleyball } from "../sports/setbased/volleyball.ts";
 import { declaredCfgs } from "../testkit/declared-cfgs.ts";
 import { forEachSport } from "../testkit/for-each-sport.ts";
+import { BRANCH_STORIES } from "../testkit/golden-branches.ts";
 import { readCorpus } from "../testkit/golden.ts";
 import { defaultLineupPair, makeEnvelope, tableRulesOf } from "../testkit/index.ts";
 // The barrel: Tasks 3, 7, 9, 10 import these names from `@seazn/engine/competition`.
@@ -103,13 +104,14 @@ const byEntrant = <R extends { entrantId: string }>(rows: readonly R[]): R[] => 
 
 /** The decided fixtures of a sport's golden corpus, as a table reads them: the recorded outcome, its decidedIn (Task 1's
  *  `decidedInFor`) and the module's own league delta pair. */
-function corpusFixtures(key: string): { config: string; outcome: MatchOutcome; pair: FixtureResult }[] {
-  const out: { config: string; outcome: MatchOutcome; pair: FixtureResult }[] = [];
+/** `timeCalled`: the ledger ends on a `core.time_called` (W7a X-AM-11), the result a Time left (a voided Time ends on its void). */
+function corpusFixtures(key: string): { config: string; outcome: MatchOutcome; pair: FixtureResult; timeCalled: boolean }[] {
+  const out: { config: string; outcome: MatchOutcome; pair: FixtureResult; timeCalled: boolean }[] = [];
   for (const s of readCorpus(key).streams) {
     const raw: unknown = JSON.parse(s.outcome);
     const deltas = JSON.parse(s.deltas) as { league?: FixtureResult | null };
     if (raw === null || deltas.league == null) continue;
-    out.push({ config: s.config, outcome: MatchOutcome.parse(raw), pair: deltas.league });
+    out.push({ config: s.config, outcome: MatchOutcome.parse(raw), pair: deltas.league, timeCalled: s.events.at(-1)?.type === "core.time_called" });
   }
   return out;
 }
@@ -673,9 +675,18 @@ describe("reachableOutcomes + coverage (X-PT-3)", () => {
     let checked = 0;
     let settledSetScores = 0;
     const missed: string[] = [];
+    let timeCalled = 0;
     const n = forEachSport(({ key, module }) => {
       const configs = readCorpus(key).configs;
       for (const f of corpusFixtures(key)) {
+        // W7a (X-AM-11): a Time's result — a draw where the sport stands none, a win on a set score no bestOf ends on — is
+        // outside what a stage's PointsRule prices: the server writes `timed` only on an americano/mexicano fixture, whose
+        // table pays the pair's americano points (`americanoPairPoints`), never `reachableOutcomes`. Counted, not checked.
+        if (f.timeCalled) {
+          expect(module.americano, `${key}: a Time stands only where the sport declares americano points`).toBeDefined();
+          timeCalled++;
+          continue;
+        }
         const reach = reachableOutcomes(module, configs[f.config], "league");
         const o = f.outcome;
         const keys: OutcomeKey[] = [];
@@ -713,6 +724,7 @@ describe("reachableOutcomes + coverage (X-PT-3)", () => {
       }
     });
     expect(n).toBe(SPORTS);
+    expect(timeCalled, "one per time-called branch story, draw and win").toBe(BRANCH_STORIES.filter((s) => s.key === "timed").length);
     expect(missed.join("\n")).toBe("");
     expect(checked).toBeGreaterThan(SPORTS);
     expect(settledSetScores).toBeGreaterThan(0); // the set corpora record settles: the FIVB 6.4.3 arm is reached for real

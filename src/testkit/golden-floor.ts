@@ -38,7 +38,7 @@
 // the "recorded, overlay unpinned" class below, probed by ablation against the real format-3 recorder.
 //
 // Purity: this file reads corpora through `golden.ts` (node:fs), so it stays out of the published testkit barrel.
-import { CORE_EVENT_SCHEMAS, admitsLineupEvents, forfeitAdmission, foldMatch, foldMatchWithStoppage, outcomeOf, playRecorded, summaryOf, type EventEnvelope } from "../core/events.ts";
+import { CORE_EVENT_SCHEMAS, admitsLineupEvents, forfeitAdmission, foldMatch, foldMatchWithStoppage, outcomeOf, playRecorded, summaryOf, timeCallAdmitted, type EventEnvelope } from "../core/events.ts";
 import {
   DEFAULT_LINEUP_POLICY,
   initSquads,
@@ -792,6 +792,21 @@ export function impossibleReason(moduleKey: string, offers: readonly LineupOffer
     .join("; ");
 }
 
+/** W7a (X-AM-11) — why a `core.time_called` is impossible in this corpus, or null when some recorded config admits one. A
+ *  sport with no americano points entry: the kernel refuses a Time on every fold (`time_called_unsupported`). One with an entry:
+ *  the write path refuses it under each recorded config that is not a timed one (`cfg: time_called_not_timed`, or
+ *  `time_called_unsupported` for generic `win_loss`), in `impossibleReason`'s `cfg: reason` style. The floor cannot ADD a timed
+ *  config (it records under the corpus's own), so the golden-branches `<sport>.time_called_level` stories record one and the
+ *  Time, after which the token and the `timeCall` overlay pair are owed. */
+export function timeCallImpossible(module: AnySportModule, corpus: GoldenCorpus): string | null {
+  const decl = module.americano;
+  if (decl === undefined) return `the kernel refuses it: ${module.key} declares no americano points entry (time_called_unsupported)`;
+  const configs = Object.entries(corpus.configs).map(([name, raw]) => [name, module.configSchema.parse(raw) as never] as const);
+  if (configs.length === 0) throw new Error(`golden floor: ${module.key} has no recorded config, so core.time_called cannot be declared impossible`);
+  if (configs.some(([, cfg]) => timeCallAdmitted(module, cfg))) return null;
+  return configs.map(([name, cfg]) => `${name}: ${decl.admits?.(cfg) === false ? "time_called_unsupported" : "time_called_not_timed"}`).join("; ");
+}
+
 /** Claims that no longer hold for this sport, named: the event moves a recorded golden, is not recorded, or could not be
  *  probed. A token the sport's own policy makes impossible is not claimed (nothing to record). */
 export function staleOverlayClaims(module: AnySportModule, corpus: GoldenCorpus, record?: Recorder, claims: readonly OverlayClaim[] = OVERLAY_CLAIMS): string[] {
@@ -845,6 +860,8 @@ interface OverlayRule {
   /** The fact moves only by a lineup event: required only where the sport admits them (a sport that declares no `lineupPolicy`
    *  refuses each on the write path, so a stream that set the squads there is impossible). */
   readonly whenLineup?: true;
+  /** The fact moves only by a `core.time_called`: required only where `event:core.time_called` is (W7a; `timeCallOffers`). */
+  readonly whenTimed?: true;
 }
 
 /** Owner ruling (GF-2 design §4, 2026-10-15), one row per key the kernel's fold returns besides `state`. */
@@ -867,6 +884,11 @@ const OVERLAY_RULES: Readonly<Record<(typeof FOLD_OVERLAY_KEYS)[number], Overlay
     cleared: "a void of the withdrawal restores the level result",
     whenLevel: true,
   },
+  timeCall: {
+    set: "a core.time_called ends a timed americano/mexicano match at the score played (outcomeOf, summaryOf; X-AM-11)",
+    cleared: "a void of the Time reopens play, and the match is live again",
+    whenTimed: true,
+  },
 };
 
 /** The keys the kernel's fold returns beside the module state, READ OFF a real fold of an empty ledger (never a list typed
@@ -883,9 +905,10 @@ export function foldKeysOf(module: AnySportModule, corpus: GoldenCorpus): string
 /** The overlay tokens a sport's floor requires: one rule per fold key. A key with no rule (the kernel gained a fact) and a rule
  *  with no key (it lost one) are both named failures, never a silently smaller floor. `levelReachable`: the sport's floor
  *  requires a draw, a tie or a no_result, i.e. a withdrawal can be laid over a held level result there. `lineupAdmitted`: the
- *  sport admits lineup events (`admitsLineupEvents`), i.e. the squads can leave the team sheets there. REQUIRED, not defaulted:
- *  a caller that forgot it would silently owe (or silently excuse) a squads token. */
-export function overlayRequirement(foldKeys: readonly string[], levelReachable: boolean, lineupAdmitted: boolean): Map<FloorToken, string> {
+ *  sport admits lineup events (`admitsLineupEvents`), i.e. the squads can leave the team sheets there. `timeCallable`: a Time can
+ *  be called under some recorded config (W7a, `timeCallOffers`). REQUIRED, not defaulted: a caller that forgot one would
+ *  silently owe (or silently excuse) a token. */
+export function overlayRequirement(foldKeys: readonly string[], levelReachable: boolean, lineupAdmitted: boolean, timeCallable: boolean): Map<FloorToken, string> {
   for (const key of foldKeys) {
     if (!Object.hasOwn(OVERLAY_RULES, key)) {
       throw new Error(`golden floor: the kernel's fold returns "${key}" and the floor has no overlay rule for it: add one to OVERLAY_RULES, or argue it away`);
@@ -899,6 +922,7 @@ export function overlayRequirement(foldKeys: readonly string[], levelReachable: 
     const rule = OVERLAY_RULES[key as keyof typeof OVERLAY_RULES];
     if (rule.whenLevel === true && !levelReachable) continue;
     if (rule.whenLineup === true && !lineupAdmitted) continue;
+    if (rule.whenTimed === true && !timeCallable) continue;
     out.set(overlayToken(key, "set"), rule.set);
     if (rule.cleared !== undefined) out.set(overlayToken(key, "cleared"), rule.cleared);
   }
@@ -947,6 +971,16 @@ export function floorRequirement(
       required.set(token, `accepted by the reducer under ${module.key}/${offer.cfgName}'s lineup policy`);
       continue;
     }
+    // W7a: a Time the kernel refuses under every recorded config is impossible, as a lineup type is (`timeCallImpossible`).
+    if (type === "core.time_called") {
+      const why = timeCallImpossible(module, corpus);
+      if (why !== null) {
+        impossible.set(token, why);
+        continue;
+      }
+      required.set(token, "CORE_EVENT_SCHEMAS declares it, and a recorded config admits a Time");
+      continue;
+    }
     required.set(token, "CORE_EVENT_SCHEMAS declares it");
   }
 
@@ -977,7 +1011,7 @@ export function floorRequirement(
 
   // 3. the kernel overlay — each fact the fold keeps beside module state, seen moving (and coming back where an undo reopens it).
   const levelReachable = LEVEL_OUTCOME_TOKENS.some((kind) => required.has(outcomeToken(kind)));
-  for (const [token, why] of overlayRequirement(foldKeysOf(module, corpus), levelReachable, admitsLineupEvents(module))) required.set(token, why);
+  for (const [token, why] of overlayRequirement(foldKeysOf(module, corpus), levelReachable, admitsLineupEvents(module), required.has(eventToken("core.time_called")))) required.set(token, why);
 
   // 4. the player stats (GF-2 T4) — an award the sport DECLARES, seen credited. Only where the corpus can record it (format 3): the
   //    floor asks for what the corpus's own format holds, as it asked for the overlay tokens only from format 2.

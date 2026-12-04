@@ -152,21 +152,23 @@ describe("every engine source file has exactly one Stryker home (rulings 66, 67)
     }
   });
 
-  it("the scheduling files ruling 67 names as excluded are each excluded by name, and nothing else under scheduling/ is (the seven draw generators and W5's catch-up stay in)", () => {
+  it("the scheduling files ruling 67 names as excluded are each excluded by name, and nothing else under scheduling/ is (the seven draw generators, W5's catch-up and W7a's one order, whist tables and mexicano draw stay in)", () => {
+    // ruling 67's three (the W7a test model sits in src/scheduling/__tests__/, outside the universe, so it needs no entry)
     for (const n of ["index", "solver-test-bounds", "payload-fixtures"]) {
       expect(Object.keys(STRYKER_EXCLUDED), n).toContain(`src/scheduling/${n}.ts`);
     }
     const scheduling = Object.keys(STRYKER_EXCLUDED).filter((k) => k.startsWith("src/scheduling/"));
     expect(scheduling).toHaveLength(3);
-    // the seven draw generators, plus W5's late-entry catch-up (catch-up.ts, homed in draws-1 beside roundrobin.ts), are not excluded and
-    // not placement, and the draws legs hold exactly those eight
+    // the seven draw generators, plus W5's late-entry catch-up (catch-up.ts, homed in draws-1 beside roundrobin.ts) and W7a's one order
+    // (americano-order.ts), whist tables (americano-whist.ts) and mexicano draw (mexicano.ts), all homed in draws-1 beside americano.ts,
+    // are not excluded and not placement, and the draws legs hold exactly those eleven
     const draws = STRYKER_FAMILIES.draws.flatMap((g) => STRYKER_GROUPS[g as keyof typeof STRYKER_GROUPS]);
-    for (const n of ["bracket", "bracket-layout", "roundrobin", "swiss", "americano", "participants", "feedgraph", "catch-up"]) {
+    for (const n of ["bracket", "bracket-layout", "roundrobin", "swiss", "americano", "participants", "feedgraph", "catch-up", "americano-order", "americano-whist", "mexicano"]) {
       expect(inMap(STRYKER_EXCLUDED, `src/scheduling/${n}.ts`), `${n} excluded`).toBe(false);
       expect(inMap(STRYKER_PLACEMENT_OUT_OF_SCOPE, `src/scheduling/${n}.ts`), `${n} placement`).toBe(false);
       expect(draws.filter((e) => e === `src/scheduling/${n}.ts`), `${n} in exactly one draws leg`).toHaveLength(1);
     }
-    expect(draws).toHaveLength(8);
+    expect(draws).toHaveLength(11);
   });
 
   it("no in-scope production file imports payload-fixtures.ts, the file excluded because it feeds only the placement tests (review 4, R4-m4)", () => {

@@ -84,8 +84,9 @@ export const STRYKER_GROUPS = {
   // ---- competition ----
   // competition/display.ts 123, competition/round-role.ts 144, competition/tie-what-if.ts 140
   "competition-1": ["src/competition/display.ts", "src/competition/round-role.ts", "src/competition/tie-what-if.ts"],
-  // competition/points.ts 300; plus every other file under src/competition/ (new files land here)
-  "competition-2": ["src/competition/**/*.ts", "!src/competition/display.ts", "!src/competition/progression.ts", "!src/competition/qualification.ts", "!src/competition/round-role.ts", "!src/competition/stage.ts", "!src/competition/standings.ts", "!src/competition/tie-what-if.ts", "!src/competition/tiebreakers.ts", ...NO_TESTS],
+  // competition/points.ts 300; plus every other file under src/competition/ (new files land here), americano-points.ts (W7a,
+  // not yet measured) among them; the W7a scripts testkit is excluded (STRYKER_EXCLUDED)
+  "competition-2": ["src/competition/**/*.ts", "!src/competition/americano-scripts.testkit.ts", "!src/competition/display.ts", "!src/competition/progression.ts", "!src/competition/qualification.ts", "!src/competition/round-role.ts", "!src/competition/stage.ts", "!src/competition/standings.ts", "!src/competition/tie-what-if.ts", "!src/competition/tiebreakers.ts", ...NO_TESTS],
   // competition/progression.ts part 1/2 306
   "competition-3": ["src/competition/progression.ts#1"],
   // competition/progression.ts part 2/2 256, competition/qualification.ts 152
@@ -119,8 +120,9 @@ export const STRYKER_GROUPS = {
   // sport/registry.ts 73, stats/stats.ts 337
   "modules-7": ["src/sport/registry.ts", "src/stats/stats.ts"],
   // ---- draws ----
-  // scheduling/americano.ts 68, scheduling/participants.ts 95, scheduling/roundrobin.ts 134, scheduling/catch-up.ts (W5, not yet measured)
-  "draws-1": ["src/scheduling/americano.ts", "src/scheduling/participants.ts", "src/scheduling/roundrobin.ts", "src/scheduling/catch-up.ts"],
+  // scheduling/americano.ts 68 (W7a rewrite, not yet measured), scheduling/participants.ts 95, scheduling/roundrobin.ts 134, scheduling/catch-up.ts (W5, not yet measured),
+  // scheduling/americano-order.ts (W7a, not yet measured), scheduling/americano-whist.ts (W7a, not yet measured), scheduling/mexicano.ts (W7a, not yet measured)
+  "draws-1": ["src/scheduling/americano.ts", "src/scheduling/participants.ts", "src/scheduling/roundrobin.ts", "src/scheduling/catch-up.ts", "src/scheduling/americano-order.ts", "src/scheduling/americano-whist.ts", "src/scheduling/mexicano.ts"],
   // scheduling/bracket-layout.ts 359, scheduling/feedgraph.ts 22
   "draws-2": ["src/scheduling/bracket-layout.ts", "src/scheduling/feedgraph.ts"],
   // scheduling/bracket.ts 401
@@ -293,7 +295,7 @@ export const STRYKER_PLACEMENT_OUT_OF_SCOPE = Object.fromEntries(
 );
 
 /** Globs (relative to packages/engine) that are never measured, each with its OWN reason. Every src/scheduling/ entry is
- *  named by ruling 67's last bullet. */
+ *  named by ruling 67's last bullet. (The W7a test model lives in src/scheduling/__tests__/, which NO_TESTS already skips.) */
 export const STRYKER_EXCLUDED = {
   "src/scheduling/index.ts": "a barrel: re-exports only, no logic to mutate",
   "src/scheduling/solver-test-bounds.ts": "a test helper: the bounds the solver tests run under, not product code",
@@ -304,6 +306,7 @@ export const STRYKER_EXCLUDED = {
   // format code. test/stryker-groups.test.ts pins that no in-scope production file imports it: if one ever does, move it into
   // `draws` and say so in the task report.
   "src/scheduling/payload-fixtures.ts": "test fixtures for the calendar and repair tests (frozen assignments and golden slots), not a placement request and not draw code",
+  "src/competition/americano-scripts.testkit.ts": "the W7a per-sport americano/mexicano match scripts the points-table and Time tests play: test fixtures, not product (W7a T7, controller ruling at T5)",
   "src/testkit/**": "ruling 67: test helpers, not product",
 };
 
