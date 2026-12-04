@@ -295,8 +295,7 @@ export const STRYKER_PLACEMENT_OUT_OF_SCOPE = Object.fromEntries(
 );
 
 /** Globs (relative to packages/engine) that are never measured, each with its OWN reason. Every src/scheduling/ entry is
- *  named by ruling 67's last bullet, except the W7a test model (controller ruling, W7a T5 review: a test helper is excluded
- *  like solver-test-bounds.ts, not homed in a leg). */
+ *  named by ruling 67's last bullet. (The W7a test model lives in src/scheduling/__tests__/, which NO_TESTS already skips.) */
 export const STRYKER_EXCLUDED = {
   "src/scheduling/index.ts": "a barrel: re-exports only, no logic to mutate",
   "src/scheduling/solver-test-bounds.ts": "a test helper: the bounds the solver tests run under, not product code",
@@ -307,7 +306,6 @@ export const STRYKER_EXCLUDED = {
   // format code. test/stryker-groups.test.ts pins that no in-scope production file imports it: if one ever does, move it into
   // `draws` and say so in the task report.
   "src/scheduling/payload-fixtures.ts": "test fixtures for the calendar and repair tests (frozen assignments and golden slots), not a placement request and not draw code",
-  "src/scheduling/americano-sequence-model.testkit.ts": "the W7a americano/mexicano test model and checkers: test oracles the draw tests import, not product (W7a T5 review, controller ruling)",
   "src/competition/americano-scripts.testkit.ts": "the W7a per-sport americano/mexicano match scripts the points-table and Time tests play: test fixtures, not product (W7a T7, controller ruling at T5)",
   "src/testkit/**": "ruling 67: test helpers, not product",
 };

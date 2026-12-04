@@ -152,13 +152,13 @@ describe("every engine source file has exactly one Stryker home (rulings 66, 67)
     }
   });
 
-  it("the scheduling files ruling 67 names as excluded, plus the W7a test model, are each excluded by name, and nothing else under scheduling/ is (the seven draw generators, W5's catch-up and W7a's one order, whist tables and mexicano draw stay in)", () => {
-    // ruling 67's three, plus americano-sequence-model.testkit.ts (controller ruling, W7a T5 review: a test helper)
-    for (const n of ["index", "solver-test-bounds", "payload-fixtures", "americano-sequence-model.testkit"]) {
+  it("the scheduling files ruling 67 names as excluded are each excluded by name, and nothing else under scheduling/ is (the seven draw generators, W5's catch-up and W7a's one order, whist tables and mexicano draw stay in)", () => {
+    // ruling 67's three (the W7a test model sits in src/scheduling/__tests__/, outside the universe, so it needs no entry)
+    for (const n of ["index", "solver-test-bounds", "payload-fixtures"]) {
       expect(Object.keys(STRYKER_EXCLUDED), n).toContain(`src/scheduling/${n}.ts`);
     }
     const scheduling = Object.keys(STRYKER_EXCLUDED).filter((k) => k.startsWith("src/scheduling/"));
-    expect(scheduling).toHaveLength(4);
+    expect(scheduling).toHaveLength(3);
     // the seven draw generators, plus W5's late-entry catch-up (catch-up.ts, homed in draws-1 beside roundrobin.ts) and W7a's one order
     // (americano-order.ts), whist tables (americano-whist.ts) and mexicano draw (mexicano.ts), all homed in draws-1 beside americano.ts,
     // are not excluded and not placement, and the draws legs hold exactly those eleven

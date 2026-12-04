@@ -4,7 +4,7 @@
 import { describe, expect, it } from "vitest";
 import { EngineError } from "../core/errors.ts";
 import { generateAmericano, redrawAmericano } from "./americano.ts";
-import { barCell, field, isNearFull, legalityProblems, noRepeatBar, nonExactCourts, seedSetProblems, swapProblems } from "./americano-sequence-model.testkit.ts";
+import { barCell, field, isNearFull, legalityProblems, noRepeatBar, nonExactCourts, seedSetProblems, swapProblems } from "./__tests__/americano-sequence-model.ts";
 
 describe("X-AM-3 / X-AM-12 at n = 32 (RB7-A11: the supported field's top)", () => {
   // single-sport: americano scheduling reads no SportModule

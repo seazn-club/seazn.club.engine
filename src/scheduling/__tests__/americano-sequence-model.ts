@@ -14,9 +14,9 @@
 //  - RB7-E15 (mexicano, OWNER 327; design §10 call 27): a cancelled court counts as finished, credits nobody, is not a
 //    sit-out, and its partnerships leave the history (never played): only the mexicano case generates "cancel" steps.
 import fc from "fast-check";
-import { shuffle } from "../core/rng.ts";
-import type { EntrantId } from "../core/types.ts";
-import type { AmericanoHistoryRound, AmericanoRound } from "./americano.ts";
+import { shuffle } from "../../core/rng.ts";
+import type { EntrantId } from "../../core/types.ts";
+import type { AmericanoHistoryRound, AmericanoRound } from "../americano.ts";
 
 /** A round as the checkers read it (an AmericanoRound, or history: no byes). */
 interface PlayedRound {

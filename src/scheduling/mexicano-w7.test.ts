@@ -16,7 +16,7 @@ import { EngineError } from "../core/errors.ts";
 import { shuffle } from "../core/rng.ts";
 import type { AmericanoRow } from "./americano-order.ts";
 import { drawMexicanoRound, type MexicanoDrawInput, type MexicanoRound } from "./mexicano.ts";
-import { field, legalityProblems, mexicanoSequenceCaseArb, runSequence, type DrawNextRound, type SequenceState } from "./americano-sequence-model.testkit.ts";
+import { field, legalityProblems, mexicanoSequenceCaseArb, runSequence, type DrawNextRound, type SequenceState } from "./__tests__/americano-sequence-model.ts";
 
 /** A row at zero, then the overrides. */
 const row = (playerId: string, o: Partial<Omit<AmericanoRow, "playerId">> = {}): AmericanoRow => ({

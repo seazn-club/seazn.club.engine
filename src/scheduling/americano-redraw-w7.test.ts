@@ -19,7 +19,7 @@ import {
   warningProblems,
   type DrawNextRound,
   type SequenceStep,
-} from "./americano-sequence-model.testkit.ts";
+} from "./__tests__/americano-sequence-model.ts";
 
 const asHistory = (rounds: readonly AmericanoRound[]): AmericanoHistoryRound[] => rounds.map((r) => ({ roundNo: r.roundNo, matches: r.matches }));
 

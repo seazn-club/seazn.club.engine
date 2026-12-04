@@ -24,7 +24,7 @@ import {
   seedSetProblems,
   swapProblems,
   warningProblems,
-} from "./americano-sequence-model.testkit.ts";
+} from "./__tests__/americano-sequence-model.ts";
 
 /** Full exact length per the rulebook: n − 1 rounds (n ≡ 0 mod 4) or n rounds (n ≡ 1 mod 4) (RB7-A3, A4). */
 const fullLength = (n: number): number => (n % 4 === 0 ? n - 1 : n);
