@@ -292,12 +292,12 @@ describe("PF-1 / X-WD-1: withdrew over a held level result (kernel-owned admissi
     const l = defaultLineupPair(m.positions);
     const held = foldMatchWithStoppage(m as never, cfg as never, l, [ev(1, "core.start"), ...LEVEL.generic!.events(2)]);
     const wd = ev(3, "core.forfeit", { by: l.away.entrantId, reason: "withdrew" });
-    expect(kernelOwnsEvent(m as never, wd, { state: held.state, settled: false })).toBe(true);
+    expect(kernelOwnsEvent(m as never, wd, { state: held.state, settled: false, timeCalled: false })).toBe(true);
     // The negative pairs: a walkover is the module's (and refused); a settled fixture owns nothing new; a live one neither.
-    expect(kernelOwnsEvent(m as never, ev(3, "core.forfeit", { by: l.away.entrantId, reason: "walkover" }), { state: held.state, settled: false })).toBe(false);
-    expect(kernelOwnsEvent(m as never, wd, { state: held.state, settled: true })).toBe(false);
+    expect(kernelOwnsEvent(m as never, ev(3, "core.forfeit", { by: l.away.entrantId, reason: "walkover" }), { state: held.state, settled: false, timeCalled: false })).toBe(false);
+    expect(kernelOwnsEvent(m as never, wd, { state: held.state, settled: true, timeCalled: false })).toBe(false);
     const live = foldMatchWithStoppage(m as never, cfg as never, l, [ev(1, "core.start")]);
-    expect(kernelOwnsEvent(m as never, wd, { state: live.state, settled: false })).toBe(false);
+    expect(kernelOwnsEvent(m as never, wd, { state: live.state, settled: false, timeCalled: false })).toBe(false);
   });
 });
 

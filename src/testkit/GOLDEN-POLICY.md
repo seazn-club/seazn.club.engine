@@ -137,7 +137,7 @@ rather than returning a message, when a format-2 stream is replayed in format 1.
 | `states`, `events`, `lineups`, `configs` | as ever | unchanged |
 | `outcome`, `summary`, `deltas` | the **module's** (`module.outcome(final)`, `module.summary(final)`, `standingsDelta` of that outcome) | the **effective** values (`outcomeOf`, `summaryOf`, `standingsDelta` of `outcomeOf`, as the server stores and feeds them; owner ruling Q3, 2026-10-15). Byte-identical to format 1 on every stream that holds no settle, expunge or withdrawal over a level result |
 | `summaries` | absent | per step, `#` + 16 hex of SHA-256 of `JSON.stringify(summaryOf(fold of events[0..i]))`: the headline the pad shows after each event, not only the last (never slimmed: all digests) |
-| `overlay` | absent | one JSON string: per column (`outcome`, `stoppage`, `settlement`, `expunged`, `levelWithdrawal`, `decider`, `squads`), the `[step, value]` change points of the kernel's per-step facts. A value is recorded only where it differs from the step before (step -1 is the kernel default), a column that never moves is omitted, and a value returning to the default is a change point. Squads are digests. `expandOverlay` carries the points forward to the dense per-step form |
+| `overlay` | absent | one JSON string: per column (`outcome`, `stoppage`, `settlement`, `expunged`, `levelWithdrawal`, `decider`, `squads`, `timeCall`), the `[step, value]` change points of the kernel's per-step facts. A value is recorded only where it differs from the step before (step -1 is the kernel default), a column that never moves is omitted, and a value returning to the default is a change point. Squads are digests. `expandOverlay` carries the points forward to the dense per-step form |
 
 Both new fields are REQUIRED under format 2 and forbidden under format 1, so absence
 can only mean format 1. The recorder reads the kernel fold's own keys, and a test
@@ -627,7 +627,11 @@ least one stream for each of:
    carrom or generic); `settlement` set and cleared; `expunged` set and cleared;
    `levelWithdrawal` set and cleared, only where the sport's floor requires a draw, a
    tie or a no_result (a withdrawal can be laid over a held level result there
-   alone: football, cricket, boardgame, generic, ice hockey, hockey). The tokens are
+   alone: football, cricket, boardgame, generic, ice hockey, hockey); `timeCall` set
+   and cleared (W7a: a `core.time_called`, and the void of it that reopens play),
+   only where the sport declares an americano points entry (badminton, carrom,
+   generic, table tennis, tennis; the kernel refuses a Time everywhere else, so
+   `event:core.time_called` is impossible there). The tokens are
    read from each stream's recorded `overlay` column (`overlayTransitions`), so a
    stream that never leaves the default records nothing and satisfies nothing.
 

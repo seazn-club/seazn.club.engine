@@ -128,6 +128,87 @@ export const AMERICANO_SCRIPTS: Readonly<Record<string, readonly AmericanoScript
   ],
 };
 
+/** A ledger from `core.start` and each side's points in the sport's unit, summed by hand from it (RB7-S2). */
+export interface TimePlay {
+  readonly events: readonly ModuleEvent[];
+  readonly points: { readonly home: number; readonly away: number };
+}
+
+/** W7a T8 (X-AM-11) — the plays a Time is called on, per sport, every one UNDECIDED under `rules` unless it says so. */
+export interface TimeScripts {
+  /** The cfg's rules with no stage rule: the module's declared default (generic: its `score` variant). The Time tests add
+   *  `timed: true` (designer's call I7). */
+  readonly rules: Readonly<Record<string, unknown>>;
+  /** Play to the level score design §12's row "Timed, Time at 15–15" names for the sport (RB7-T3). */
+  readonly level: TimePlay;
+  /** Play to a score the HOME pair leads (RB7-T2). */
+  readonly lead: TimePlay;
+  /** RB7-T7: the stage rule under which `target.events` reaches the match's target and DECIDES it (bestOf 1; generic: the
+   *  result card, its one end). */
+  readonly target: TimePlay & { readonly rules: Readonly<Record<string, unknown>> };
+  /** RB7-T7: the same play under `rules` (the defaults: best of 3 or 5) only ends the first game or set, so the match is live
+   *  at 0–0 in the next one (generic: the same score as a running tally, which has no target). */
+  readonly firstGame: TimePlay;
+}
+
+/** Per sport (RB7-S2's five), the plays a Time is called on. */
+export const TIME_SCRIPTS: Readonly<Record<string, TimeScripts>> = {
+  // 15–15 in game 1 of a best of 3 to 21; 21–15 closes game 1 only, and decides a best of 1.
+  badminton: {
+    rules: {},
+    level: { events: [START, ...rallies("badminton", [[15, 15]])], points: { home: 15, away: 15 } },
+    lead: { events: [START, ...rallies("badminton", [[10, 7]])], points: { home: 10, away: 7 } },
+    target: { rules: BEST_OF_ONE, events: [START, ...rallies("badminton", [[21, 15]])], points: { home: 21, away: 15 } },
+    firstGame: { events: [START, ...rallies("badminton", [[21, 15]])], points: { home: 21, away: 15 } },
+  },
+  // 5–5 in game 1 of a best of 5 to 11; 11–7 closes game 1 only, and decides a best of 1.
+  tabletennis: {
+    rules: {},
+    level: { events: [START, ...rallies("tabletennis", [[5, 5]])], points: { home: 5, away: 5 } },
+    lead: { events: [START, ...rallies("tabletennis", [[7, 4]])], points: { home: 7, away: 4 } },
+    target: { rules: BEST_OF_ONE, events: [START, ...rallies("tabletennis", [[11, 7]])], points: { home: 11, away: 7 } },
+    firstGame: { events: [START, ...rallies("tabletennis", [[11, 7]])], points: { home: 11, away: 7 } },
+  },
+  // GAMES: 3–3 in set 1 of a best of 3; 6–4 closes set 1 only, and decides a best of 1.
+  tennis: {
+    rules: {},
+    level: { events: [START, ...tennisGames(3, 3)], points: { home: 3, away: 3 } },
+    lead: { events: [START, ...tennisGames(4, 2)], points: { home: 4, away: 2 } },
+    target: { rules: BEST_OF_ONE, events: [START, ...tennisSet(6, 4)], points: { home: 6, away: 4 } },
+    firstGame: { events: [START, ...tennisSet(6, 4)], points: { home: 6, away: 4 } },
+  },
+  // Points (the opponent's coins left on each board won): 7–7 in game 1 of a best of 3 to 25; 25–13 closes game 1 only.
+  carrom: {
+    rules: {},
+    level: { events: [START, ...boards([["home", 7], ["away", 7]])], points: { home: 7, away: 7 } },
+    lead: { events: [START, ...boards([["home", 9], ["away", 4]])], points: { home: 9, away: 4 } },
+    target: { rules: BEST_OF_ONE, events: [START, ...boards([["home", 9], ["away", 9], ["home", 9], ["away", 4], ["home", 7]])], points: { home: 9 + 9 + 7, away: 9 + 4 } },
+    firstGame: { events: [START, ...boards([["home", 9], ["away", 9], ["home", 9], ["away", 4], ["home", 7]])], points: { home: 9 + 9 + 7, away: 9 + 4 } },
+  },
+  // Generic `score`: 4–4 on the tally. Its one end is the result card (21–18 decides); the same 21–18 as a running tally has
+  // no target, so the match is live.
+  generic: {
+    rules: { resultMode: "score", allowDraws: true },
+    level: { events: [START, { type: "generic.score", payload: { by: AM_HOME, points: 4 } }, { type: "generic.score", payload: { by: AM_AWAY, points: 4 } }], points: { home: 4, away: 4 } },
+    lead: { events: [START, { type: "generic.score", payload: { by: AM_HOME, points: 9 } }, { type: "generic.score", payload: { by: AM_AWAY, points: 4 } }], points: { home: 9, away: 4 } },
+    target: { rules: { resultMode: "score", allowDraws: true }, events: [START, { type: "generic.result", payload: { p1Score: 21, p2Score: 18 } }], points: { home: 21, away: 18 } },
+    firstGame: { events: [START, { type: "generic.score", payload: { by: AM_HOME, points: 21 } }, { type: "generic.score", payload: { by: AM_AWAY, points: 18 } }], points: { home: 21, away: 18 } },
+  },
+};
+
+/** The Time scripts of one sport; throws for a sport with none. */
+export function timeScriptsOf(sport: string): TimeScripts {
+  const scripts = TIME_SCRIPTS[sport];
+  if (scripts === undefined) throw new Error(`no Time script for ${sport}`);
+  return scripts;
+}
+
+/** `events` with the two entrants swapped wherever a payload names one: the same play, the other pair ahead. */
+export function mirrored(events: readonly ModuleEvent[]): ModuleEvent[] {
+  const swap: Record<string, string> = { [AM_HOME]: AM_AWAY, [AM_AWAY]: AM_HOME };
+  return events.map((ev) => ({ ...ev, payload: JSON.parse(JSON.stringify(ev.payload), (_k, v: unknown) => (typeof v === "string" && v in swap ? swap[v] : v)) as unknown }));
+}
+
 /** The scripts of one sport; throws for a sport with none. */
 export function americanoScriptsOf(sport: string): readonly AmericanoScript[] {
   const scripts = AMERICANO_SCRIPTS[sport];

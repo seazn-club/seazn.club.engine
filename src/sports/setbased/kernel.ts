@@ -116,7 +116,7 @@ export interface SetBasedParams {
 }
 
 /** W7a (designer's call I7) — the cfg flag the server writes on a timed americano/mexicano fixture; absent = not timed.
- *  Config only (no fold reads it): optional with NO default, so no recorded config or frozen state gains a key. Declared
+ *  Read by the kernel's Time admission alone (W7a T8): optional with NO default, so no recorded config or frozen state gains a key. Declared
  *  only by a preset with an americano entry (`SetBasedPreset.americano`): volleyball's schema does not carry it. */
 const TIMED_SHAPE = { timed: z.literal(true).optional() };
 

@@ -999,7 +999,7 @@ describe("PF-1 / X-WO-1: a withdrawal over a held level result — the headline 
 
   it("guard: an overlay asked of a state with no `outcome` field is a named refusal, not a silent pass-through", () => {
     const fake = { summary: () => ({ headline: "x", perSide: [] }), outcome: () => ({ kind: "draw" as const }) };
-    expect(() => summaryOf(fake as never, { state: { phase: "done" }, settlement: null, levelWithdrawal: { winner: A, loser: H, eventId: "e-9" } })).toThrow(
+    expect(() => summaryOf(fake as never, { state: { phase: "done" }, settlement: null, levelWithdrawal: { winner: A, loser: H, eventId: "e-9" }, timeCall: null })).toThrow(
       /summaryOf: the module's state has no `outcome` field/,
     );
   });
@@ -1009,7 +1009,7 @@ describe("PF-1 / X-WO-1: a withdrawal over a held level result — the headline 
     const levelWithdrawal = { winner: A, loser: H, eventId: "e-9" };
     let checked = 0;
     for (const state of [null, 7, "done"]) {
-      expect(() => summaryOf(fake as never, { state, settlement: null, levelWithdrawal }), JSON.stringify(state)).toThrow(
+      expect(() => summaryOf(fake as never, { state, settlement: null, levelWithdrawal, timeCall: null }), JSON.stringify(state)).toThrow(
         /^summaryOf: the module's state has no `outcome` field/,
       );
       checked++;

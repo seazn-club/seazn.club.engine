@@ -240,7 +240,7 @@ describe("resolveVoids", () => {
 // ---------------------------------------------------------------------------
 
 describe("core event payloads", () => {
-  it("knows exactly the fifteen core types (spec 03 §2 + Jul3/07 core.award + W4 suspend/resume + S3/W4b core.lineup.* + W2a core.settle)", () => {
+  it("knows exactly the sixteen core types (spec 03 §2 + Jul3/07 core.award + W4 suspend/resume + S3/W4b core.lineup.* + W2a core.settle + W7a core.time_called)", () => {
     expect(Object.keys(CORE_EVENT_SCHEMAS).sort()).toEqual([
       "core.abandon",
       "core.award",
@@ -256,6 +256,7 @@ describe("core event payloads", () => {
       "core.settle",
       "core.start",
       "core.suspend",
+      "core.time_called",
       "core.void",
     ]);
     expect(isCoreEventType("core.start")).toBe(true);

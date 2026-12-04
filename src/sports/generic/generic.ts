@@ -53,8 +53,8 @@ export const GenericCfg = z.object({
   // W2c Q10 (GN-AB-2): what an abandoned match counts as, per stage. Absent = a replay (GN-AB-1) - optional with NO
   // default, so no recorded config or frozen state gains a key.
   abandonPolicy: z.enum(["replay", "share"]).optional(),
-  // W7a (designer's call I7) — the server writes `true` on a timed americano/mexicano fixture; absent = not timed. Config
-  // only (no fold reads it): optional with NO default, so no recorded config or frozen state gains a key.
+  // W7a (designer's call I7) — the server writes `true` on a timed americano/mexicano fixture; absent = not timed. Read by
+  // the kernel's Time admission alone (W7a T8): optional with NO default, so no recorded config or frozen state gains a key.
   timed: z.literal(true).optional(),
 }).superRefine((cfg, ctx) => {
   // Owner P-5: sharing the points is a drawn result, so it needs draws to be allowed.

@@ -175,15 +175,15 @@ export interface NestedParams {
   // strings, so a default here — even `{}` — rewrites every recorded stream.
   // Absent means the competition declares no allowance, and every break stands.
   interruptions?: NestedInterruptionCfg;
-  // W7a (designer's call I7) — the server writes `true` on a timed americano/mexicano fixture; absent = not timed. Config
-  // only (no fold reads it): OPTIONAL WITH NO DEFAULT, for the reason `interruptions` gives.
+  // W7a (designer's call I7) — the server writes `true` on a timed americano/mexicano fixture; absent = not timed. Read by
+  // the kernel's Time admission alone (W7a T8): OPTIONAL WITH NO DEFAULT, for the reason `interruptions` gives.
   timed?: true;
 }
 
 export type NestedCfg = NestedParams;
 
 /** W7a (designer's call I7) — the cfg flag the server writes on a timed americano/mexicano fixture; absent = not timed.
- *  Config only (no fold reads it). Declared only by a preset with an americano entry (`NestedPreset.americano`), as the set
+ *  Read by the kernel's Time admission alone (W7a T8). Declared only by a preset with an americano entry (`NestedPreset.americano`), as the set
  *  kernel does. */
 const TIMED_SHAPE = { timed: z.literal(true).optional() };
 

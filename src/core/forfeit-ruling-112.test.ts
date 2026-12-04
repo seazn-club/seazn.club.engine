@@ -48,6 +48,8 @@ function playedScene(m: AnySportModule): { cfg: unknown; l: LineupPair; played: 
 const NOT_PLAY: readonly string[] = [
   "core.start", "core.void", "core.forfeit", "core.abandon", "core.finalize", "core.note", "core.award", "core.suspend", "core.resume", "core.settle",
   "core.lineup.substitution", "core.lineup.replacement", "core.lineup.position", "core.lineup.retirement", "core.lineup.entry",
+  // W7a (X-AM-11): the scorer calls Time on the play already recorded; the call itself plays nothing.
+  "core.time_called",
 ];
 
 describe("ruling 112: what counts as play (X-RS-1 as amended)", () => {
@@ -69,7 +71,7 @@ describe("ruling 112: what counts as play (X-RS-1 as amended)", () => {
       expect(playRecorded([START(), { id: "e-2", type }], {}), type).toBe(false);
       kernel++;
     }
-    expect(kernel, `kernel types checked: ${kernel}`).toBe(15);
+    expect(kernel, `kernel types checked: ${kernel}`).toBe(16); // W7a: core.time_called is the sixteenth
     let sports = 0;
     forEachSport(({ module: m }) => {
       const { played } = playedScene(m);

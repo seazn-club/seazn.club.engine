@@ -39,7 +39,7 @@ import {
   type GoldenStream,
   type StreamStateDiff,
 } from "./golden.ts";
-import { BRANCH_SEED_BASE } from "./golden-branches.ts";
+import { BRANCH_SEED_BASE, BRANCH_STORIES } from "./golden-branches.ts";
 import { asFormatOne, reformatCorpus } from "./golden-reformat.ts";
 import { sweepBudget } from "./golden-budget.ts";
 import {
@@ -325,6 +325,13 @@ describe("foldOptions are checked where the recorder takes them: one rule, two i
 // ---------------------------------------------------------------------------------------------------------------------- the stories
 
 const identity = (s: { config: string; seed: number }): string => `${s.config}#${s.seed}`;
+/** W7a: the streams a LATER wave's branch pass appended after the award streams (append only: W7a T8's generic.time_called_level),
+ *  identified as branch stories, never as anything else. The award pass ran on the corpus before them. */
+const laterBranches = (corpus: GoldenCorpus): Set<string> => {
+  const last = corpus.streams.findLastIndex((s) => s.foldOptions !== undefined);
+  return new Set(last === -1 ? [] : corpus.streams.slice(last + 1).map(identity));
+};
+const BRANCH_IDENTITIES = new Set(BRANCH_STORIES.map((story) => `${story.config.name}#${story.seed}`));
 const without = (corpus: GoldenCorpus, mine: ReadonlySet<string>): GoldenCorpus => {
   const streams = corpus.streams.filter((s) => !mine.has(identity(s)));
   const used = new Set(streams.map((s) => s.config));
@@ -454,7 +461,10 @@ describe("the committed corpora reach every fold-option story, and the award is 
       const mine = streams.filter((s) => s.foldOptions !== undefined);
       if (mine.length === 0) return;
       const first = streams.findIndex((s) => s.foldOptions !== undefined);
-      expect(streams.slice(first).map(identity), `${key}: append only - every stream after the first award stream is an award stream`).toEqual(mine.map(identity));
+      const after = streams.slice(first);
+      expect(after.filter((s) => s.foldOptions !== undefined).map(identity), `${key}: the award streams are contiguous`).toEqual(after.slice(0, mine.length).map(identity));
+      // append only: what follows the award streams is a later wave's branch streams (W7a's Time), and nothing else
+      for (const s of after.slice(mine.length)) expect(BRANCH_IDENTITIES.has(identity(s)), `${key}: ${identity(s)} after the award streams is a branch stream`).toBe(true);
     });
   }, sweepBudget("read"));
 
@@ -789,8 +799,9 @@ describe("foldOptionConfigName - which recorded config the stories use", () => {
 
 describe("extendFoldOptions - the append path", () => {
   const committedBefore = (key: string): GoldenCorpus => {
-    const mine = new Set(readCorpus(key).streams.filter((s) => s.foldOptions !== undefined).map(identity));
-    return without(readCorpus(key), mine);
+    const corpus = readCorpus(key);
+    const mine = new Set(corpus.streams.filter((s) => s.foldOptions !== undefined).map(identity));
+    return without(corpus, new Set([...mine, ...laterBranches(corpus)]));
   };
   /** `extendFoldOptions` where it is expected to succeed: a refusal by name (a ledger that misses its story, an identity taken) is a failed
    *  ASSERTION here, so a defect in a builder cannot pass for "it threw, so the test errored". */
@@ -818,7 +829,9 @@ describe("extendFoldOptions - the append path", () => {
   it("reproduces the committed award streams byte for byte from a corpus that lacks them, adds no config, and a second call appends nothing", () => {
     let appended = 0;
     forEachSport(({ module, key }) => {
-      const committed = readCorpus(key);
+      // the corpus as the award pass left it: a later wave's branch streams appended after it are not its output
+      const full = readCorpus(key);
+      const committed = without(full, laterBranches(full));
       const base = committedBefore(key);
       const expected = FOLD_OPTION_STORIES.filter((s) => s.sport === key).map((s) => s.id);
       expect(foldOptionHoles(module, base), `${key}: without its award streams the sport has holes`).toEqual(expected);

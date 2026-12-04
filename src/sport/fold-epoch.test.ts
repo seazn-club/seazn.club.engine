@@ -75,6 +75,24 @@ describe("FOLD_EPOCH", () => {
     expect(checked).toBe(Object.keys(W2E_MANUAL_MAJOR).length);
   });
 
+  // W7a T8 (X-AM-11): `core.time_called` is a new kernel event no generator walk writes, so its five majors are MANUAL like the two above: the
+  // witnesses (golden-branches `<sport>.time_called_level`, timed#90020-90024) are APPENDED streams, which owe no bump, so the guard against a
+  // base that already holds these values cannot see a revert. MAIN is each sport's value on the main W7a branched from.
+  const W7A_MANUAL_MAJOR = { badminton: 2, carrom: 4, generic: 4, tabletennis: 2, tennis: 4 } as const;
+  it("X-AM-11 W7a's five-sport manual MAJOR stays raised: badminton, carrom, generic, table tennis and tennis (the sports with an americano points entry) are each at least their origin/main value + 1 (core.time_called)", () => {
+    const registered = builtinModules.map((m) => m.key);
+    const declaring = builtinModules.filter((m) => m.americano !== undefined).map((m) => m.key).sort();
+    expect(Object.keys(W7A_MANUAL_MAJOR).sort(), "exactly the sports a Time can be called on").toEqual(declaring);
+    let checked = 0;
+    for (const [sport, main] of Object.entries(W7A_MANUAL_MAJOR)) {
+      expect(registered, `${sport} is a registered sport`).toContain(sport);
+      expect(table[sport], `${sport}: origin/main is at ${main}; core.time_called owes ${main + 1}`).toBeGreaterThanOrEqual(main + 1);
+      expect(foldEpochOf(sport), `${sport} through the accessor the server's gate reads`).toBeGreaterThanOrEqual(main + 1);
+      checked++;
+    }
+    expect(checked, "anti-vacuity: all five sports were checked").toBe(5);
+  });
+
   it("answers each registered sport's own entry: a copy of the file with a different number per sport answers each its own", async () => {
     const keys = builtinModules.map((m) => m.key);
     expect(keys.length).toBeGreaterThan(1);

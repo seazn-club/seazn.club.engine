@@ -42,7 +42,7 @@ import {
   type GoldenEvent,
   type GoldenStream,
 } from "./golden.ts";
-import { BRANCH_STORIES } from "./golden-branches.ts";
+import { BRANCH_SEED_BASE, BRANCH_STORIES } from "./golden-branches.ts";
 import { asFormatOne, reformatAll, reformatCorpus } from "./golden-reformat.ts";
 import { defaultLineupPair } from "./helpers.ts";
 
@@ -556,10 +556,11 @@ describe("buildCorpus (UPDATE_GOLDEN, a corpus from nothing) writes the current 
 // ----------------------------------------------------- the other writers keep the corpus's format (rebaseline, extend)
 
 describe("rebaselineCorpus keeps the corpus's format", () => {
-  it("the streams a format-1 recording cannot reproduce are exactly those whose kernel overlay re-decides the module's outcome: the settle stories, in every sport (the settlement laid over the module's outcome), and the award+expunge branch streams (the expunge erases the award the module answered)", () => {
+  it("the streams a format-1 recording cannot reproduce are exactly those whose kernel overlay re-decides the module's outcome: the settle stories, in every sport (the settlement laid over the module's outcome), and the award+expunge branch streams (the expunge erases the award the module answered), and W7a's time-called branch streams (X-AM-11: the Time decides a match the module never saw end)", () => {
     let aside = 0;
     let settles = 0;
     let expunges = 0;
+    let timeCalls = 0;
     forEachSport(({ key }) => {
       const module = sport(key);
       const configs = readCorpus(key).configs;
@@ -569,8 +570,16 @@ describe("rebaselineCorpus keeps the corpus's format", () => {
       expect(settled.length, `${key}: a settle story the module alone cannot record`).toBeGreaterThan(0);
       for (const s of setAside.filter((x) => !settled.includes(x))) {
         const label = `${key} ${s.config}#${s.seed}`;
-        // the one other shape: a withdrawal's expunge that stands, over the result an `award` abandon policy made the module answer
         const last = s.events[s.events.length - 1]!;
+        // W7a X-AM-11: a Time that stands decides the match beside module state, which answers no outcome of its own
+        if (last.type === "core.time_called") {
+          expect((module.configSchema.parse(configs[s.config]) as { timed?: unknown }).timed, label).toBe(true);
+          expect(recomputeStream(module, configs[s.config], s.events, s.lineups, 1).outcome, `${label}: the module answers nothing`).toBe("null");
+          expect(s.outcome, `${label}: the recorded (effective) outcome is the Time's`).not.toBe("null");
+          timeCalls++;
+          continue;
+        }
+        // the other shape: a withdrawal's expunge that stands, over the result an `award` abandon policy made the module answer
         expect(last.type, label).toBe("core.abandon");
         expect((last.payload as { expunge?: unknown }).expunge, label).toBe(true);
         expect((module.configSchema.parse(configs[s.config]) as { abandonPolicy?: unknown }).abandonPolicy, label).toBe("award");
@@ -585,7 +594,9 @@ describe("rebaselineCorpus keeps the corpus's format", () => {
     expect(settles, "a settle story per sport at least").toBeGreaterThanOrEqual(builtinModules.length);
     expect(expunges, "one per award+expunge story in the branch table").toBe(BRANCH_STORIES.filter((story) => story.id.endsWith(".award_expunge")).length);
     expect(expunges).toBeGreaterThan(0);
-    expect(aside).toBe(settles + expunges);
+    expect(timeCalls, "one per time-called story in the branch table").toBe(BRANCH_STORIES.filter((story) => story.id.endsWith(".time_called_level")).length);
+    expect(timeCalls).toBe(5);
+    expect(aside).toBe(settles + expunges + timeCalls);
   }, sweepBudget("probe"));
 
   it("format 1 stays format 1 (no field appears), format 2 stays format 2 and re-records both fields", () => {
@@ -612,7 +623,8 @@ describe("rebaselineCorpus keeps the corpus's format", () => {
 describe("extendCorpus and extendFloor append in the corpus's format", () => {
   const key = "badminton"; // the sport golden-slim's extend test already uses: small, with a generator walk to drop
   const module = sport(key);
-  const walks = (c: GoldenCorpus): GoldenStream[] => c.streams.filter((s) => s.seed < FLOOR_SEED_STRIDE);
+  // the generator's walks: below the branch streams' seeds (hand-built, like the floor's above them: no greedy re-appends one)
+  const walks = (c: GoldenCorpus): GoldenStream[] => c.streams.filter((s) => s.seed < BRANCH_SEED_BASE);
 
   it("extendCorpus: a format-2 corpus gets format-2 streams, a format-1 corpus gets format-1 streams, and each verifies", () => {
     let appendedTotal = 0;

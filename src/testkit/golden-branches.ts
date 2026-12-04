@@ -64,11 +64,13 @@ export interface Recorded {
   readonly events: readonly GoldenEvent[];
 }
 
-/** One strict fold of a ledger under a raw config: the module state, the parsed config, and the kernel's `expunged`. */
+/** One strict fold of a ledger under a raw config: the module state, the parsed config, the kernel's `expunged`, and its
+ *  `timeCall` (W7a: the active Time and the score played, or null). */
 export interface Replay {
   readonly state: Record<string, unknown>;
   readonly cfg: unknown;
   readonly expunged: boolean;
+  readonly timeCall: { readonly home: number; readonly away: number } | null;
 }
 
 /** Folds `r`'s ledger under `raw` (the stream's own, or a counterfactual), or says why it cannot. */
@@ -83,7 +85,7 @@ export function replay(r: Recorded, raw: unknown): Replay | string {
       r.events.map((e, i) => makeEnvelope(i, e, e.voids)),
       STRICT_ALL,
     );
-    return { state: obj(folded.state), cfg, expunged: folded.expunged };
+    return { state: obj(folded.state), cfg, expunged: folded.expunged, timeCall: folded.timeCall };
   } catch (error) {
     return error instanceof Error ? error.message : String(error);
   }
@@ -357,6 +359,25 @@ function reachesFinalSetTiebreakAtMatchMargin(r: Recorded): string | null {
   return null;
 }
 
+/** W7a X-AM-11 (X-DR-1 as amended, ruling 312): a timed match whose Time is called at a LEVEL score of at least one point each,
+ *  after a first Time was voided and play went on — the draw only the kernel's time call makes (the module never sees the Time,
+ *  and its own state is undecided). The void is in the story so the corpus pins both halves of the fact: set, and cleared by
+ *  the undo that reopens play. No config differential: without `timed` the write path refuses the Time outright, which is the
+ *  key-gone counterfactual's reason. */
+function reachesTimeCalledLevel(r: Recorded): string | null {
+  if (obj(r.raw).timed !== true) return "its config is not timed";
+  if (lastEvent(r)?.type !== "core.time_called") return "the ledger does not end on a core.time_called";
+  const played = replay(r, r.raw);
+  if (typeof played === "string") return played;
+  const t = played.timeCall;
+  if (t === null) return "the fold holds no time call";
+  if (t.home !== t.away) return `the time call is not level (${t.home}–${t.away})`;
+  if (t.home === 0) return "the time call is level at 0–0, not on points played";
+  const voidedTime = r.events.some((e) => e.type === "core.void" && e.voids !== undefined && r.events[Number(/^e-(\d+)$/.exec(e.voids)?.[1] ?? -1)]?.type === "core.time_called");
+  if (!voidedTime) return "no Time is voided and called again";
+  return null;
+}
+
 // ----------------------------------------------------------------------------------------------------------- builders
 
 interface BuildCtx {
@@ -460,6 +481,38 @@ const leading = (state: Record<string, unknown>): boolean => goals(state).home !
 const levelWithGoals = (state: Record<string, unknown>): boolean => goals(state).home === goals(state).away && goals(state).home >= 1;
 /** A withdrawal's abandon: the fixture left the table (W2b D5), written exactly as the cascade writes it. */
 const EXPUNGE = ev("core.abandon", { reason: "withdrew", expunge: true });
+
+/** W7a: the score a Time would stand on, in the sport's americano points unit (`AmericanoDecl.pointsWon`, the kernel's own read). */
+function timePoints(c: BuildCtx, state: Record<string, unknown>): { home: number; away: number } {
+  const decl = c.module.americano;
+  if (decl === undefined) throw new Error(`golden branches: ${c.module.key} declares no americano points entry, so it has no Time story`);
+  return decl.pointsWon(state);
+}
+/** The time-called-level ledger: played until the points are level at one or more each, then Time, its void, and Time again. */
+function timeCalledLevel(c: BuildCtx): GoldenEvent[] | null {
+  return shortest(c, reachesTimeCalledLevel, (seed) => {
+    const played = playUntil(c, seed, (state) => {
+      const p = timePoints(c, state);
+      return p.home === p.away && p.home >= 1;
+    });
+    if (played === null) return null;
+    const time = played.length;
+    return [...played, ev("core.time_called"), { type: "core.void", payload: {}, voids: `e-${time}` }, ev("core.time_called")];
+  });
+}
+/** One time-called-level story per sport with an americano points entry (W7a T8; X-AM-11). */
+function timeCalledLevelStory(sport: string, n: number, raw: Record<string, unknown>): BranchStory {
+  return {
+    id: `${sport}.time_called_level`,
+    sport,
+    key: "timed",
+    seed: BRANCH_SEED_BASE + n,
+    config: { name: "timed", raw },
+    what: "a timed americano/mexicano match whose Time, called again after its void, finds the score level: a draw (X-AM-11; X-DR-1 as amended, ruling 312)",
+    reached: reachesTimeCalledLevel,
+    build: timeCalledLevel,
+  };
+}
 
 // ------------------------------------------------------------------------------------------------------------ stories
 
@@ -816,6 +869,13 @@ export const BRANCH_STORIES: readonly BranchStory[] = [
       return reachesTossBeforeStart(c.recorded(events)) === null ? events : null;
     },
   },
+  // W7a T8 (X-AM-11): the epoch bumps of the five sports with an americano points entry are for `core.time_called`, which no
+  // generator walk writes. These streams are its witnesses, recorded under a cfg flagged `timed` (the flag T7 left unpinned).
+  timeCalledLevelStory("badminton", 20, { timed: true }),
+  timeCalledLevelStory("carrom", 21, { timed: true }),
+  timeCalledLevelStory("generic", 22, { resultMode: "score", allowDraws: true, timed: true }),
+  timeCalledLevelStory("tabletennis", 23, { timed: true }),
+  timeCalledLevelStory("tennis", 24, { timed: true }),
 ];
 
 // ------------------------------------------------------------------------------------------------------------- driver
