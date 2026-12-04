@@ -452,6 +452,9 @@ const relabel = (seatings: readonly Seating<number>[], label: readonly EntrantId
  * other input runs the fewest-repeats search over sorted ids, seeded, counting from `history`; `sitOuts` are never
  * ignored. Cost is linear in the rounds drawn.
  *
+ * Contract (not checked): `history` holds only rounds BEFORE `fromRound` (`roundNo < fromRound`); the app passes the played
+ * rounds only. A round at or after `fromRound` in it would be counted as played and steer the draw away from its pairings.
+ *
  * @throws EngineError CONFIG_INVALID `{ reason, … }`, checked in this order: "draw_seed_invalid" { drawSeed },
  *   "duplicate_player" { playerId }, "americano_needs_four" { players }, "americano_field_cap" { players, max },
  *   "americano_needs_court" { courtCount }, "round_range_invalid" { fromRound, toRound } (non-integers included),
