@@ -470,7 +470,7 @@ describe("X-AM-11 the readers of a fold read the time call (I6)", () => {
 // ----------------------------------------------------------------------------------------- fix round 1 (review C1, C2, m3, m6)
 
 describe("X-AM-11 the table ranks a Time's result in every stage kind (review C2)", () => {
-  it("X-AM-11 X-DR-1 standingsDelta ranks a time-called win (won 1 / lost 1) and a time-called draw (drawn 1 each) in every stage kind, for each sport with an americano points entry; supportsDraws is unchanged (5 × 2 × stage kinds)", () => {
+  it("X-AM-11 X-DR-1 standingsDelta ranks a time-called win (won 1 / lost 1) and a time-called draw (drawn 1 each) in every stage kind, for each sport with an americano points entry; volleyball, with no entry, still refuses an ordinary draw and stands none (5 × 2 × stage kinds)", () => {
     const kinds = StageKind.options;
     let checked = 0;
     const n = eachDeclaring((m, s) => {

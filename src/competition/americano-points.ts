@@ -12,7 +12,7 @@ export type AmericanoRefusal =
 
 /** RB7-S3, S5 — the refusal for an americano/mexicano stage of `module` under its resolved `cfg`, or null when the sport's
  *  entry admits it. A missing cfg (null or undefined) reads as `{}`: it answers instead of throwing, and generic, whose
- *  `resultMode` it then lacks, is refused as having no points unit. */
+ *  `resultMode` it then lacks, is refused as `result_mode_win_loss` (its entry admits only `resultMode: "score"`). */
 export function americanoRefusal(module: AnySportModule, cfg: unknown): AmericanoRefusal | null {
   const decl = module.americano;
   if (decl === undefined) return { reason: "no_points_unit", sport: module.key };

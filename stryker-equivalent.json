@@ -1721,7 +1721,7 @@
       "mutant": "src/sports/nested/kernel.ts:2308:76 ArrayDeclaration → [\"Stryker was here\"]",
       "original": "[]",
       "line": "const endLevels: readonly string[] = preset.sanctionEnding?.endLevels ?? [];",
-      "reason": "W2e T25 (X-SE-1). The fallback is read only by arbitraryEvent (kernel.ts:2463, the generator, ignored by ruling 109), and tennis, the kernel's one shipped preset, declares sanctionEnding (tennis.ts:71), so the fallback is never taken in product. No sanction level is spelled 'Stryker was here' either."
+      "reason": "W2e T25 (X-SE-1). The fallback is read only by arbitraryEvent (kernel.ts:2672, the generator, ignored by ruling 109), and tennis, the kernel's one shipped preset, declares sanctionEnding (tennis.ts:73), so the fallback is never taken in product. No sanction level is spelled 'Stryker was here' either."
     },
     {
       "mutant": "src/sports/setbased/kernel.ts:2345:76 ArrayDeclaration → [\"Stryker was here\"]",

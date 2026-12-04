@@ -2073,8 +2073,8 @@ function applyPointForReplay(state: NestedState, side: Side): NestedState {
 
 /**
  * Games won so far, closed sets plus the set in progress — the formula
- * `sideMetrics`'s own `gamesOf` used inside `makeNestedModule` (below) before
- * W2d. They now differ on purpose in ONE place: the table's `gamesOf` credits a
+ * `sideMetrics` used inside `makeNestedModule` (below) before W2d. They now
+ * differ on purpose in ONE place: the table's `tableGamesOf` (below) credits a
  * won match tie-break as one game to its winner (TN-TB-2, RB2A-11), while this
  * player-stat count still reads a match tie-break as no games.
  */
