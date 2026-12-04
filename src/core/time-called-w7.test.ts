@@ -513,6 +513,11 @@ describe("X-AM-11 readers take an absent timeCall as no Time (review m3)", () =>
       expect(matchEndFacts(m as never, asNull, ledger(events)).decided, `${m.key}: live`).toBe(false);
     });
     expect(n).toBe(5);
+    // a module whose state keeps no `outcome` field (summaryOf's refusal when it must overlay one): absent reads as no Time, so
+    // its own summary is returned as is, never the overlay's refusal
+    const bare = { summary: (st: { n: number }) => ({ n: st.n }) as never, outcome: () => null };
+    const facts = { state: { n: 7 }, settlement: null, levelWithdrawal: null, timeCall: undefined } as unknown as Parameters<typeof summaryOf<{ n: number }>>[1];
+    expect(summaryOf(bare, facts)).toEqual({ n: 7 });
   });
 });
 
