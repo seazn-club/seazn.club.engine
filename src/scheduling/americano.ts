@@ -18,7 +18,7 @@
 //    ids)[i], so its repeat counts are the same for every seed; any other input (history, a sit-out, a redraw from round
 //    k > 1) runs the same search over sorted ids with the seed in its tie orders, counting partners and opponents from
 //    `history` (RB7-A12, O6, O8). A player not in `players` is never seated (RB7-O9).
-// Mexicano's `pairMexicanoRound` below is today's and goes with W7a T6.
+// Mexicano's round-by-round draw is `mexicano.ts` (W7a T6).
 import { EngineError } from "../core/errors.ts";
 import { shuffle } from "../core/rng.ts";
 import type { EntrantId } from "../core/types.ts";
@@ -487,47 +487,4 @@ export function generateAmericano(players: readonly EntrantId[], config: America
  */
 export function joinerSitOutBaseline(present: ReadonlyMap<EntrantId, number>): number {
   return present.size === 0 ? 0 : Math.min(...present.values());
-}
-
-// ── Mexicano (today's; removed by W7a T6) ───────────────────────────────────────────────────────────────────────────
-
-export interface AmericanoStanding {
-  playerId: EntrantId;
-  points: number; // personal points (fractional legal, Jul3/05)
-}
-
-function quartets(order: readonly EntrantId[], courtCount: number, roundNo: number): { matches: AmericanoMatch[]; byes: EntrantId[] } {
-  const matches: AmericanoMatch[] = [];
-  const playable = Math.min(Math.floor(order.length / 4), courtCount);
-  for (let c = 0; c < playable; c++) {
-    const q = order.slice(c * 4, c * 4 + 4);
-    matches.push({
-      id: `am-r${roundNo}-c${c + 1}`,
-      roundNo,
-      court: c + 1,
-      // 1+4 vs 2+3 inside each quartet
-      team1: [q[0]!, q[3]!],
-      team2: [q[1]!, q[2]!],
-    });
-  }
-  return { matches, byes: order.slice(playable * 4) };
-}
-
-/** Mexicano: ONE next round derived from the current personal standings —
- *  sort by points, quartet by rank, 1+4 vs 2+3 (21 May "re-rank each round"). */
-export function pairMexicanoRound(
-  standings: readonly AmericanoStanding[],
-  config: Pick<AmericanoConfig, "courtCount">,
-  roundNo: number,
-): AmericanoRound {
-  const order = [...standings]
-    .sort((a, b) => b.points - a.points || a.playerId.localeCompare(b.playerId))
-    .map((s) => s.playerId);
-  const { matches, byes } = quartets(order, config.courtCount, roundNo);
-  return {
-    roundNo,
-    matches,
-    byes,
-    warnings: order.length % 4 === 0 ? [] : [`${order.length} players — byes this round`],
-  };
 }

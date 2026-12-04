@@ -10,7 +10,9 @@
 //    round's repeated opponents, measured lexicographically: first how many of its oppositions were met before (from
 //    history and the rounds before it), then the Σ of those earlier meetings;
 //  - X-AM-5 (RB7-B1, B9, B10): each sitter's rotation ≤ every player's; max − min after ≤ max(before, 1); a joiner
-//    starts at the present minimum (B9); a credited no-show or a game-out abandoned court counts as a sit-out (B10).
+//    starts at the present minimum (B9); a credited no-show or a game-out abandoned court counts as a sit-out (B10);
+//  - RB7-E15 (mexicano, OWNER 327; design §10 call 27): a cancelled court counts as finished, credits nobody, is not a
+//    sit-out, and its partnerships leave the history (never played): only the mexicano case generates "cancel" steps.
 import fc from "fast-check";
 import { shuffle } from "../core/rng.ts";
 import type { EntrantId } from "../core/types.ts";
@@ -230,33 +232,47 @@ export type SequenceStep =
   | { kind: "abandon" } // the last round abandoned (game-out): out of history, each of its present players credited (B10)
   | { kind: "draw" }; // draw the next round and play it
 
+/** Mexicano only (RB7-E15): one court of the last round cancelled — out of history, nobody credited, not a sit-out. */
+export interface CancelStep {
+  kind: "cancel";
+  pick: number;
+}
+
 export interface SequenceCase {
   players: number;
   courtCount: number;
   drawSeed: number;
-  steps: SequenceStep[];
+  steps: (SequenceStep | CancelStep)[];
 }
 
-/** 4–12 players, 1–3 courts, 1–12 steps (draws weighted up so sequences reach later rounds). */
-export const sequenceCaseArb: fc.Arbitrary<SequenceCase> = fc.record({
-  players: fc.integer({ min: 4, max: 12 }),
-  courtCount: fc.integer({ min: 1, max: 3 }),
-  drawSeed: fc.integer({ min: 0, max: 2 ** 31 - 1 }),
-  steps: fc.array(
-    fc.oneof(
-      { arbitrary: fc.constant<SequenceStep>({ kind: "draw" }), weight: 4 },
-      { arbitrary: fc.constant<SequenceStep>({ kind: "join" }), weight: 1 },
-      { arbitrary: fc.nat(31).map((pick): SequenceStep => ({ kind: "leave", pick })), weight: 1 },
-      { arbitrary: fc.nat(31).map((pick): SequenceStep => ({ kind: "no_show", pick })), weight: 1 },
-      { arbitrary: fc.constant<SequenceStep>({ kind: "abandon" }), weight: 1 },
+/** 4–12 players, 1–3 courts, 1–12 steps (draws weighted up so sequences reach later rounds); `cancel` adds RB7-E15's step. */
+const caseArb = (cancel: boolean): fc.Arbitrary<SequenceCase> =>
+  fc.record({
+    players: fc.integer({ min: 4, max: 12 }),
+    courtCount: fc.integer({ min: 1, max: 3 }),
+    drawSeed: fc.integer({ min: 0, max: 2 ** 31 - 1 }),
+    steps: fc.array(
+      fc.oneof(
+        { arbitrary: fc.constant<SequenceStep | CancelStep>({ kind: "draw" }), weight: 4 },
+        { arbitrary: fc.constant<SequenceStep | CancelStep>({ kind: "join" }), weight: 1 },
+        { arbitrary: fc.nat(31).map((pick): SequenceStep | CancelStep => ({ kind: "leave", pick })), weight: 1 },
+        { arbitrary: fc.nat(31).map((pick): SequenceStep | CancelStep => ({ kind: "no_show", pick })), weight: 1 },
+        { arbitrary: fc.constant<SequenceStep | CancelStep>({ kind: "abandon" }), weight: 1 },
+        ...(cancel ? [{ arbitrary: fc.nat(31).map((pick): SequenceStep | CancelStep => ({ kind: "cancel", pick })), weight: 1 }] : []),
+      ),
+      { minLength: 1, maxLength: 12 },
     ),
-    { minLength: 1, maxLength: 12 },
-  ),
-});
+  });
+
+/** The americano sequences: joins, leaves, credited no-shows, abandoned rounds, draws. */
+export const sequenceCaseArb: fc.Arbitrary<SequenceCase> = caseArb(false);
+
+/** The mexicano sequences: the americano steps plus a cancelled court (RB7-E15). */
+export const mexicanoSequenceCaseArb: fc.Arbitrary<SequenceCase> = caseArb(true);
 
 export interface SequenceReport {
   steps: number; // steps applied and checked
-  byKind: Record<SequenceStep["kind"], number>; // steps that changed the state, per kind
+  byKind: Record<SequenceStep["kind"] | CancelStep["kind"], number>; // steps that changed the state, per kind
   problems: string[];
 }
 
@@ -272,7 +288,7 @@ export function runSequence(c: SequenceCase, drawNext: DrawNextRound): SequenceR
   const left = new Set<EntrantId>();
   let roundNo = 1;
   let joined = 0;
-  const byKind: Record<SequenceStep["kind"], number> = { join: 0, leave: 0, no_show: 0, abandon: 0, draw: 0 };
+  const byKind: SequenceReport["byKind"] = { join: 0, leave: 0, no_show: 0, abandon: 0, draw: 0, cancel: 0 };
   const problems: string[] = [];
   let steps = 0;
   for (const step of c.steps) {
@@ -295,6 +311,12 @@ export function runSequence(c: SequenceCase, drawNext: DrawNextRound): SequenceR
       const last = history.pop()!;
       for (const m of last.matches) for (const p of [...m.team1, ...m.team2]) if (rotation.has(p)) rotation.set(p, rotation.get(p)! + 1);
       byKind.abandon++;
+    } else if (step.kind === "cancel" && history.length > 0 && history[history.length - 1]!.matches.length > 0) {
+      // RB7-E15: the court counts as finished; nobody credited, no sit-out, its partnerships out of history (call 27)
+      const last = history[history.length - 1]!;
+      const gone = step.pick % last.matches.length;
+      history[history.length - 1] = { roundNo: last.roundNo, matches: last.matches.filter((_, i) => i !== gone) };
+      byKind.cancel++;
     }
     const state: SequenceState = { players, rotation: new Map(rotation), history: [...history], left: new Set(left), roundNo, courtCount: c.courtCount, drawSeed: c.drawSeed };
     const round = drawNext(state);

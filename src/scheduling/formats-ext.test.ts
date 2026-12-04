@@ -3,7 +3,7 @@
 import { describe, expect, it } from "vitest";
 import fc from "fast-check";
 import { generateRoundRobin, roundRobinFixtureCount } from "./roundrobin.ts";
-import { generateAmericano, pairMexicanoRound } from "./americano.ts";
+import { generateAmericano } from "./americano.ts";
 import { generateSingleElim } from "./bracket.ts";
 import { validateFeedGraph } from "./feedgraph.ts";
 import { pairKey, pairRound, type SwissStanding } from "./swiss.ts";
@@ -75,19 +75,7 @@ describe("americano / mexicano (Jul3/08 §3)", () => {
     }
   });
 
-  it("mexicano pairs 1+4 vs 2+3 from the current standings", () => {
-    const round = pairMexicanoRound(
-      [
-        { playerId: "d", points: 1 },
-        { playerId: "a", points: 10 },
-        { playerId: "b", points: 8 },
-        { playerId: "c", points: 5 },
-      ],
-      { courtCount: 1 },
-      2,
-    );
-    expect(round.matches[0]).toMatchObject({ team1: ["a", "d"], team2: ["b", "c"] });
-  });
+  // The mexicano case ("1+4 vs 2+3 from the current standings") moved to mexicano-w7.test.ts with drawMexicanoRound (W7a T6).
 });
 
 describe("custom brackets + feeds (Jul3/08 §4)", () => {
