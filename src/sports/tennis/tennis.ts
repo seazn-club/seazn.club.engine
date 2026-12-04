@@ -71,6 +71,10 @@ const nestedTennis = makeNestedModule({
   // {reason: "disqualified"}, with X-RT-1's credit (TN-RT-1). The other three levels are records. No tennis level only
   // prompts (D12 is volleyball's).
   sanctionEnding: { eventType: "tennis.sanction", endLevels: ["default"], promptLevels: [] },
+  // W7a (RB7-S2; X-AM-9, X-AM-10; design §10 call 31) — americano/mexicano points are GAMES (6–4 → 6 and 4), summed across
+  // every set played under the resolved cfg (the division's variant and the stage's bestOf/set); a won match tie-break is
+  // one game to its winner, as on the table (TN-TB-2).
+  americano: { timed: timedFlag, pointsWon: nestedGamesWon },
   // W2d (SPEC §5.10, TN-TB-1): 4.01 C.3 — matches won, then matches played, then for each of set and game ratio the
   // two-way head-to-head first; then the seed, then lots (the product's own final step).
   defaultTiebreakers: ["wins", "matches_played", "h2h_two", "set_ratio", "h2h_two", "game_ratio", "h2h_two", "seed", "lots"],
@@ -152,9 +156,6 @@ export const tennis: typeof nestedTennis = {
   configWriteIssues: (cfg) =>
     cfg.bestOf === 1 && cfg.finalSet !== "same" && "matchTiebreakTo" in cfg.finalSet ? [BO1_MATCH_TIEBREAK] : [],
   naturalBreaks: tennisNaturalBreaks(),
-  // W7a (RB7-S2; X-AM-9, X-AM-10) — americano/mexicano points are GAMES (6–4 → 6 and 4), summed across every set played
-  // under the resolved cfg (the division's variant and the stage's bestOf/set).
-  americano: { timed: timedFlag, pointsWon: nestedGamesWon },
 };
 
 /**

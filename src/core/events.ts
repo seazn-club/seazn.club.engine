@@ -703,11 +703,12 @@ export function timedFlag(cfg: { readonly timed?: true }): boolean {
 /**
  * Designer's call I7 — may a Time be called on this fixture? ONE predicate for the kernel, the server and the pad (the
  * `settleOffered` pattern): the module declares a points entry, the entry admits the cfg, and the cfg is timed. `cfg` is
- * the fixture's resolved cfg.
+ * the fixture's resolved cfg; a missing one (null or undefined) reads as `{}`, so it answers false instead of throwing.
  */
 export function timeCallAdmitted(module: { americano?: AmericanoDecl<never, never> }, cfg: unknown): boolean {
   const decl = module.americano;
-  return decl !== undefined && decl.admits?.(cfg as never) !== false && decl.timed(cfg as never);
+  const resolved = (cfg ?? {}) as never;
+  return decl !== undefined && decl.admits?.(resolved) !== false && decl.timed(resolved);
 }
 
 export interface FoldableModule<Cfg = unknown, State = unknown> {

@@ -65,6 +65,8 @@ function boards(list: readonly (readonly [Side, number])[]): ModuleEvent[] {
 }
 
 const BEST_OF_ONE = { bestOf: 1 } as const;
+/** Tennis's declared `doubles-noad-mtb10` variant, as the division writes it (tennis.ts). */
+const MTB10 = { game: { noAd: true }, finalSet: { matchTiebreakTo: 10 } } as const;
 
 /** The scripts, keyed by sport, each sport's defaults first. */
 export const AMERICANO_SCRIPTS: Readonly<Record<string, readonly AmericanoScript[]>> = {
@@ -72,6 +74,9 @@ export const AMERICANO_SCRIPTS: Readonly<Record<string, readonly AmericanoScript
   badminton: [
     { name: "defaults (best of 3 to 21): 21–15, 18–21, 21–10", rules: {}, events: [START, ...rallies("badminton", [[21, 15], [18, 21], [21, 10]])], points: { home: 21 + 18 + 21, away: 15 + 21 + 10 }, decided: true },
     { name: "stage bestOf 1: 21–15", rules: BEST_OF_ONE, events: [START, ...rallies("badminton", [[21, 15]])], points: { home: 21, away: 15 }, decided: true },
+    // The stage's set length: a best-of-1 game IS the deciding game, played to `finalSetTo`, so a stage shortening it to 11
+    // writes both keys (setTo alone would leave the one game at 21).
+    { name: "stage bestOf 1, setTo/finalSetTo 11: 11–7", rules: { bestOf: 1, setTo: 11, finalSetTo: 11 }, events: [START, ...rallies("badminton", [[11, 7]])], points: { home: 11, away: 7 }, decided: true },
     { name: "stage bestOf 1: 21–19 by rallies", rules: BEST_OF_ONE, events: [START, ...rallies("badminton", [[21, 19]])], points: { home: 21, away: 19 }, decided: true },
     { name: "stage bestOf 1: 21–19 by one game.summary (RB7-S8)", rules: BEST_OF_ONE, events: [START, { type: "badminton.game.summary", payload: { home: 21, away: 19 } }], points: { home: 21, away: 19 }, decided: true },
   ],
@@ -92,6 +97,10 @@ export const AMERICANO_SCRIPTS: Readonly<Record<string, readonly AmericanoScript
       points: { home: 4, away: 2 },
       decided: true,
     },
+    // Design §10 call 31: a match tie-break (doubles-noad-mtb10: no-ad games, a 10-point match tie-break as the deciding
+    // set) is ONE game to its winner, as on the table (TN-TB-2); its points are not games. In play it is no game yet.
+    { name: "doubles-noad-mtb10: 6–4, 4–6, MTB 10–8", rules: MTB10, events: [START, ...tennisSet(6, 4), ...tennisSet(4, 6), ...race(10, 8).map(tennisPoint)], points: { home: 6 + 4 + 1, away: 4 + 6 + 0 }, decided: true },
+    { name: "doubles-noad-mtb10: 6–4, 4–6, MTB 5–3 (in play)", rules: MTB10, events: [START, ...tennisSet(6, 4), ...tennisSet(4, 6), ...race(5, 3).map(tennisPoint)], points: { home: 6 + 4, away: 4 + 6 }, decided: false },
     // Review Focus 3: Time mid tie-break — 6–6 in games, the tie-break at 3–2. Games are level: 6 and 6.
     { name: "defaults: 6–6, tie-break 3–2 (in play)", rules: {}, events: [START, ...tennisGames(6, 6), ...race(3, 2).map(tennisPoint)], points: { home: 6, away: 6 }, decided: false },
   ],
