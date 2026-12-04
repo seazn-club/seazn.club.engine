@@ -5,7 +5,7 @@
 import { z } from "zod";
 import { EngineError } from "../../core/errors.ts";
 import { POST_PHASES } from "../../core/phase-tokens.ts";
-import { foldMatchWithStoppage, forfeitOf, outcomeOf, timedFlag, type AmericanoDecl, type CoreEv, type EventEnvelope, type FoldContext } from "../../core/events.ts";
+import { TIME_CALLED_METHOD, foldMatchWithStoppage, forfeitOf, outcomeOf, timedFlag, type AmericanoDecl, type CoreEv, type EventEnvelope, type FoldContext } from "../../core/events.ts";
 import type { Rng } from "../../core/rng.ts";
 import {
   DRAW_KINDS,
@@ -249,13 +249,15 @@ function awardedLine(state: GenericState, side: Side): string | null {
 }
 
 /** W7a (X-AM-11; design I6 "the score played") — the score a decided result is shown and ranked on: the result card's, else,
- *  for a win or a draw decided with no card, the running tally as it stood. Only a Time decides over a bare tally (the module
- *  never sees it: summaryOf lays the outcome over this state, and standingsDelta is handed it), so no other path moves. Null
- *  where there is neither. `outcome` is the result being shown or ranked, not necessarily `state.outcome`. */
+ *  for a Time's result, the running tally the Time stood on (the module never sees a Time: summaryOf lays the outcome over
+ *  this state, and standingsDelta is handed it). A Time's win names its method; a draw with no card is only ever a Time's
+ *  (generic's own draws, the result card and the abandon share, both write `score`). A settle over an abandoned tally names
+ *  `settled_*` and keeps ranking 0–0, as before W7a. Null where there is neither. `outcome` is the result being shown or
+ *  ranked, not necessarily `state.outcome`. */
 function playedScore(state: GenericState, outcome: MatchOutcome | null): { home: number; away: number } | null {
   if (state.score) return state.score;
-  if ((outcome?.kind === "win" || outcome?.kind === "draw") && state.running) return state.running;
-  return null;
+  const timeCalled = (outcome?.kind === "win" && outcome.method === TIME_CALLED_METHOD) || outcome?.kind === "draw";
+  return timeCalled && state.running ? state.running : null;
 }
 
 function sideLine(state: GenericState, side: Side): string {

@@ -584,5 +584,8 @@ describe("X-AM-11 generic shows and ranks a Time over a running tally on that ta
     // a result card over a tally: the card, as before
     const carded = [...s.lead.events, { type: "generic.result", payload: { p1Score: 21, p2Score: 18 } }];
     expect(rank(carded)).toEqual({ headline: "21 — 18", metrics: [{ for: 21, against: 18, diff: 3 }, { for: 18, against: 21, diff: -3 }] });
+    // a settle over an abandoned tally (no Time) ranks as before W7a: no score played on the card, 0–0
+    const settled = [...s.lead.events, { type: "core.abandon", payload: { reason: "weather" } }, { type: "core.settle", payload: { winner: AM_HOME, method: "lot" } }];
+    expect(rank(settled).metrics).toEqual([{ for: 0, against: 0, diff: 0 }, { for: 0, against: 0, diff: 0 }]);
   });
 });
