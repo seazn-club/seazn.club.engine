@@ -174,6 +174,9 @@ export interface NestedParams {
   // strings, so a default here — even `{}` — rewrites every recorded stream.
   // Absent means the competition declares no allowance, and every break stands.
   interruptions?: NestedInterruptionCfg;
+  // W7a (designer's call I7) — the server writes `true` on a timed americano/mexicano fixture; absent = not timed. Config
+  // only (no fold reads it): OPTIONAL WITH NO DEFAULT, for the reason `interruptions` gives.
+  timed?: true;
 }
 
 export type NestedCfg = NestedParams;
@@ -210,6 +213,8 @@ export function makeNestedConfigSchema(defaults: NestedParams) {
         .default(defaults.points),
       // No `.default()` — see NestedParams.interruptions.
       interruptions: NestedInterruptionCfg.optional(),
+      // No `.default()` — see NestedParams.timed.
+      timed: z.literal(true).optional(),
     })
     .refine((cfg) => cfg.bestOf % 2 === 1, {
       message: "bestOf must be odd (a decider must exist)",
@@ -2064,6 +2069,14 @@ function nestedGamesOf(state: NestedState, side: Side): number {
   return (
     state.sets.reduce((sum, set) => sum + (set.mtb === true ? 0 : set[side]), 0) + state.games[side]
   );
+}
+
+/** W7a (RB7-S2, S4; X-AM-9, X-AM-10) — the games each side won across every set played, the set in play included: the
+ *  americano/mexicano unit for tennis, whatever `bestOf` and `set` the resolved cfg holds. A 7–6 set's tie-break is its
+ *  thirteenth game, counted once (its points are not games); this is `nestedGamesOf`, so a match tie-break reads as no
+ *  games, as the player stat does. A forfeit writes no game, so a walkover before play reads 0–0. */
+export function nestedGamesWon(state: NestedState): { home: number; away: number } {
+  return { home: nestedGamesOf(state, "home"), away: nestedGamesOf(state, "away") };
 }
 
 /**

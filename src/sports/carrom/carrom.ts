@@ -13,6 +13,8 @@ import {
   isStrictFold,
   outcomeOf,
   resolveVoids,
+  timedFlag,
+  type AmericanoDecl,
   type CoreEv,
   type EventEnvelope,
   forfeitOf,
@@ -82,6 +84,9 @@ export const CarromCfg = z
     // W2c Q10 (CA-AB-2): what an abandoned match counts as, per stage. Absent = a replay (CA-AB-1) - optional with NO
     // default, so no recorded config or frozen state gains a key.
     abandonPolicy: z.enum(["replay", "share"]).optional(),
+    // W7a (designer's call I7) — the server writes `true` on a timed americano/mexicano fixture; absent = not timed. Config
+    // only (no fold reads it): optional with NO default, so no recorded config or frozen state gains a key.
+    timed: z.literal(true).optional(),
   })
   .refine((cfg) => cfg.bestOf % 2 === 1, {
     message: "bestOf must be odd (a decider must exist)",
@@ -919,6 +924,15 @@ function foldCarromStats(events: readonly EventEnvelope[], ctx: PlayerStatsFoldC
   return [...rows.entries()].map(([personId, stats]) => ({ personId, stats }));
 }
 
+/** W7a (RB7-S2, S4; X-AM-9, X-AM-10) — carrom's americano/mexicano points: points, each side's game scores summed across
+ *  every game played (the open one included), whatever `gameTo` and `bestOf` the resolved cfg holds. A forfeit writes no
+ *  game score, so a walkover before play reads 0–0. */
+const CARROM_AMERICANO: AmericanoDecl<CarromCfg, CarromState> = {
+  timed: timedFlag,
+  pointsWon: (state) =>
+    state.games.reduce((sum, game) => ({ home: sum.home + game.score.home, away: sum.away + game.score.away }), { home: 0, away: 0 }),
+};
+
 // ---------------------------------------------------------------------------
 // Module
 // ---------------------------------------------------------------------------
@@ -956,6 +970,7 @@ export const carrom: SportModule<CarromCfg, CarromEv, CarromState> = {
     abandonPolicy: { scope: "stage", appliesTo: { stageKinds: [...DRAW_KINDS] } },
   },
   abandonOptions: ["replay", "share"],
+  americano: CARROM_AMERICANO,
 
   init(cfg, lineups: LineupPair): CarromState {
     return {

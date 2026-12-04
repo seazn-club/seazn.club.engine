@@ -84,8 +84,9 @@ export const STRYKER_GROUPS = {
   // ---- competition ----
   // competition/display.ts 123, competition/round-role.ts 144, competition/tie-what-if.ts 140
   "competition-1": ["src/competition/display.ts", "src/competition/round-role.ts", "src/competition/tie-what-if.ts"],
-  // competition/points.ts 300; plus every other file under src/competition/ (new files land here)
-  "competition-2": ["src/competition/**/*.ts", "!src/competition/display.ts", "!src/competition/progression.ts", "!src/competition/qualification.ts", "!src/competition/round-role.ts", "!src/competition/stage.ts", "!src/competition/standings.ts", "!src/competition/tie-what-if.ts", "!src/competition/tiebreakers.ts", ...NO_TESTS],
+  // competition/points.ts 300; plus every other file under src/competition/ (new files land here), americano-points.ts (W7a,
+  // not yet measured) among them; the W7a scripts testkit is excluded (STRYKER_EXCLUDED)
+  "competition-2": ["src/competition/**/*.ts", "!src/competition/americano-scripts.testkit.ts", "!src/competition/display.ts", "!src/competition/progression.ts", "!src/competition/qualification.ts", "!src/competition/round-role.ts", "!src/competition/stage.ts", "!src/competition/standings.ts", "!src/competition/tie-what-if.ts", "!src/competition/tiebreakers.ts", ...NO_TESTS],
   // competition/progression.ts part 1/2 306
   "competition-3": ["src/competition/progression.ts#1"],
   // competition/progression.ts part 2/2 256, competition/qualification.ts 152
@@ -307,6 +308,7 @@ export const STRYKER_EXCLUDED = {
   // `draws` and say so in the task report.
   "src/scheduling/payload-fixtures.ts": "test fixtures for the calendar and repair tests (frozen assignments and golden slots), not a placement request and not draw code",
   "src/scheduling/americano-sequence-model.testkit.ts": "the W7a americano/mexicano test model and checkers: test oracles the draw tests import, not product (W7a T5 review, controller ruling)",
+  "src/competition/americano-scripts.testkit.ts": "the W7a per-sport americano/mexicano match scripts the points-table and Time tests play: test fixtures, not product (W7a T7, controller ruling at T5)",
   "src/testkit/**": "ruling 67: test helpers, not product",
 };
 

@@ -415,7 +415,7 @@ describe("UNREACHABLE_CONFIG_FIELDS is self-policing", () => {
   });
 
   it("reds on an entry the corpus has since started pinning", () => {
-    // Guards the guard: the list is empty today, so drive the mechanism with a
+    // Guards the guard: football's list is empty, so drive the mechanism with a
     // knob that WOULD be exempt if it were listed, and assert the detector
     // separates pinned from unpinned rather than answering constantly.
     const pinned = cfgCorpusOf("football", { subWindows: 3 });

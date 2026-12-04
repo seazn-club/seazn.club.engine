@@ -81,10 +81,12 @@ const PERIOD_UNSET = {
   strength: VARIANT, goalKinds: BOOKKEEPING, assists: BOOKKEEPING,
 } as const;
 const SET_UNSET = { records: "stat-recording flags, not a format rule" } as const;
+/** W7a (designer's call I7) — on the five sports with an americano/mexicano points entry. */
+const TIMED = "the server writes it on a timed americano/mexicano fixture (W7a, designer's call I7); no organiser sets it, so not a rule key" as const;
 const UNSETTABLE: Readonly<Record<string, Readonly<Record<string, string>>>> = {
-  volleyball: SET_UNSET, badminton: SET_UNSET,
-  tabletennis: { ...SET_UNSET, cap: "ITTF has no cap (the preset's cap is null: deuce runs on until a two-point lead); the set kernel's key exists, table tennis narrows it out" },
-  tennis: { interruptions: BOOKKEEPING },
+  volleyball: SET_UNSET, badminton: { ...SET_UNSET, timed: TIMED },
+  tabletennis: { ...SET_UNSET, cap: "ITTF has no cap (the preset's cap is null: deuce runs on until a two-point lead); the set kernel's key exists, table tennis narrows it out", timed: TIMED },
+  tennis: { interruptions: BOOKKEEPING, timed: TIMED },
   football: {
     periodSeconds: PERIOD_SECONDS,
     halves: "picks the phase machine (2 halves or 4 quarters); a variant fact",
@@ -101,8 +103,8 @@ const UNSETTABLE: Readonly<Record<string, Readonly<Record<string, string>>>> = {
     colors: "home = White (chess.md §2); the in-page chess contract owns colours (do not touch colorOfHome)",
     tiebreak: "forced on for every bracket stage by bracketDeciders; the organiser's decider is the tiebreakRungs list, whose EMPTY list is \"no tie-break games\" (BG-KO-1, BG-KO-3)",
   },
-  carrom: {},
-  generic: {},
+  carrom: { timed: TIMED },
+  generic: { timed: TIMED },
 };
 
 /** THE RULEBOOK: spec §4.1 Q5, owner-approved (docs/superpowers/specs/2026-10-13-format-matrix-w2c-design.md:160-166),

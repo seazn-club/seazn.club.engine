@@ -679,8 +679,41 @@ export function isStrictFold(ctx?: FoldContext): boolean {
   return ctx?.strict !== false;
 }
 
+/**
+ * W7a (design §5.1, §9.1; rulebook RB7-S2 to RB7-S5; rows X-AM-9, X-AM-10) — a sport's entry in the americano/mexicano
+ * points table: the strategy table keyed by sport, declared on the sport's own module and read by nobody's if/else.
+ * Declared by carrom, generic, badminton, tabletennis and tennis; no other module (RB7-S3: a sport without one is refused
+ * for americano/mexicano). No variant is added or defaulted (OWNER 329): every hook reads the RESOLVED cfg, the division's
+ * variant with the stage's match-scope rules merged in by the app.
+ */
+export interface AmericanoDecl<Cfg, State> {
+  /** RB7-S5: whether this cfg has a points unit at all. Absent = every cfg (only generic declares it: `resultMode` "score"). */
+  admits?(cfg: Cfg): boolean;
+  /** Designer's call I7: the fixture is a timed americano/mexicano match, the `timed: true` flag the server writes into its cfg. */
+  timed(cfg: Cfg): boolean;
+  /** RB7-S2, S4: the smallest unit each side won, summed across every game or set played; never an award score. */
+  pointsWon(state: State): { home: number; away: number };
+}
+
+/** The one reader of the cfg's `timed` flag (I7): every declaring module's `AmericanoDecl.timed` is this function. */
+export function timedFlag(cfg: { readonly timed?: true }): boolean {
+  return cfg.timed === true;
+}
+
+/**
+ * Designer's call I7 — may a Time be called on this fixture? ONE predicate for the kernel, the server and the pad (the
+ * `settleOffered` pattern): the module declares a points entry, the entry admits the cfg, and the cfg is timed. `cfg` is
+ * the fixture's resolved cfg.
+ */
+export function timeCallAdmitted(module: { americano?: AmericanoDecl<never, never> }, cfg: unknown): boolean {
+  const decl = module.americano;
+  return decl !== undefined && decl.admits?.(cfg as never) !== false && decl.timed(cfg as never);
+}
+
 export interface FoldableModule<Cfg = unknown, State = unknown> {
   init(cfg: Cfg, lineups: LineupPair): State;
+  /** W7a — the sport's americano/mexicano points entry (`AmericanoDecl`). Absent = the sport has no points unit. */
+  readonly americano?: AmericanoDecl<Cfg, State>;
   // `ctx` is optional so the eight modules with no cfg-derived refusal inside
   // apply() need not move at all; the three that have one read it (see
   // isStrictFold).

@@ -738,13 +738,22 @@ export function pinnedConfigFields(module: AnySportModule, corpus: GoldenCorpus)
   return new Set(declared.filter((p) => recorded.some((cfg) => fieldPresent(cfg, p))));
 }
 
+const TIMED_DEFERRED =
+  "W7a T7: config only, read by no fold until W7a T8's core.time_called, whose golden commit records a timed config and deletes this entry";
+
 /** Optional config fields no recorded config sets and no frozen state carries,
  *  each against the reason no corpus can reach it. Same contract as
  *  UNREACHABLE_FIELDS — the reason IS the entry, and `golden-fields.test.ts`
  *  reds on a bare one, on a path the schema no longer declares, and on a path
  *  the corpus has since started pinning. Prefer a COVERAGE_CONFIGS entry: it
  *  makes the knob genuinely recorded instead of exempted. */
-export const UNREACHABLE_CONFIG_FIELDS: Record<string, Record<string, string>> = {};
+export const UNREACHABLE_CONFIG_FIELDS: Record<string, Record<string, string>> = {
+  // W7a T7 (designer's call I7) — the five americano/mexicano points sports' `timed` flag. Deferred, not unreachable: the
+  // server writes it on a timed fixture and no fold reads it until W7a T8's `core.time_called`, whose golden commit records
+  // a timed config (the five corpora move there for the epoch anyway). That pins it, these entries then read stale
+  // (`staleUnreachableConfigFields`), and T8 deletes them.
+  ...Object.fromEntries(["carrom", "generic", "badminton", "tabletennis", "tennis"].map((key) => [key, { timed: TIMED_DEFERRED }])),
+};
 
 /** Declared optional config fields the corpus pins nowhere, minus the
  *  allow-list. */

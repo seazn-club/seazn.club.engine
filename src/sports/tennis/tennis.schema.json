@@ -216,6 +216,10 @@
           "winBy"
         ],
         "type": "object"
+      },
+      "timed": {
+        "const": true,
+        "type": "boolean"
       }
     },
     "type": "object"

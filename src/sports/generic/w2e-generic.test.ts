@@ -68,10 +68,11 @@ describe("D6 generic declares no progressScore", () => {
     // The declared keys are read from the schema and compared with a typed literal: a key added to generic later turns this red,
     // and whoever adds it updates the list (and the preset expectation below) on purpose.
     const declared = Object.keys(z.toJSONSchema(generic.configSchema, { io: "input", target: "draft-2020-12" }).properties ?? {}).sort();
-    expect(declared).toEqual(["abandonPolicy", "allowDraws", "points", "resultMode"]);
+    // W7a T7 added `timed` (designer's call I7: the server's flag on a timed americano/mexicano fixture).
+    expect(declared).toEqual(["abandonPolicy", "allowDraws", "points", "resultMode", "timed"]);
     for (const [name, preset] of Object.entries(generic.variants)) {
       const keys = Object.keys(generic.configSchema.parse(preset)).sort();
-      // abandonPolicy is optional with no default, so a preset that does not set it parses without it.
+      // abandonPolicy and timed are optional with no default, so a preset that sets neither parses without them.
       expect(keys, name).toEqual(["allowDraws", "points", "resultMode"]);
     }
   });

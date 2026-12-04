@@ -5,7 +5,7 @@
 import { z } from "zod";
 import { EngineError } from "../../core/errors.ts";
 import { POST_PHASES } from "../../core/phase-tokens.ts";
-import { foldMatchWithStoppage, forfeitOf, outcomeOf, type CoreEv, type EventEnvelope, type FoldContext } from "../../core/events.ts";
+import { foldMatchWithStoppage, forfeitOf, outcomeOf, timedFlag, type AmericanoDecl, type CoreEv, type EventEnvelope, type FoldContext } from "../../core/events.ts";
 import type { Rng } from "../../core/rng.ts";
 import {
   DRAW_KINDS,
@@ -53,6 +53,9 @@ export const GenericCfg = z.object({
   // W2c Q10 (GN-AB-2): what an abandoned match counts as, per stage. Absent = a replay (GN-AB-1) - optional with NO
   // default, so no recorded config or frozen state gains a key.
   abandonPolicy: z.enum(["replay", "share"]).optional(),
+  // W7a (designer's call I7) — the server writes `true` on a timed americano/mexicano fixture; absent = not timed. Config
+  // only (no fold reads it): optional with NO default, so no recorded config or frozen state gains a key.
+  timed: z.literal(true).optional(),
 }).superRefine((cfg, ctx) => {
   // Owner P-5: sharing the points is a drawn result, so it needs draws to be allowed.
   if (cfg.abandonPolicy === "share" && !cfg.allowDraws) {
@@ -595,6 +598,18 @@ function foldGenericStats(events: readonly EventEnvelope[], ctx: PlayerStatsFold
   return [...rows.entries()].map(([personId, stats]) => ({ personId, stats }));
 }
 
+/** W7a (RB7-S2, S5; X-AM-9) — generic's americano/mexicano points: the score, and only under `resultMode` "score"
+ *  (win_loss has no points unit). The result card's score once recorded, else the running tally, else nothing played. An
+ *  award's credited score (`forfeitAward`) is not play and is never read. */
+const GENERIC_AMERICANO: AmericanoDecl<GenericCfg, GenericState> = {
+  admits: (cfg) => cfg.resultMode === "score",
+  timed: timedFlag,
+  pointsWon: (state) => {
+    const played = state.score ?? state.running ?? { home: 0, away: 0 };
+    return { home: played.home, away: played.away };
+  },
+};
+
 export const generic: SportModule<GenericCfg, GenericEv, GenericState> = {
   key: "generic",
   version: "1.0.0",
@@ -628,6 +643,7 @@ export const generic: SportModule<GenericCfg, GenericEv, GenericState> = {
     abandonPolicy: { scope: "stage", appliesTo: { stageKinds: [...DRAW_KINDS] } },
   },
   abandonOptions: ["replay", "share"],
+  americano: GENERIC_AMERICANO,
 
   init(cfg, lineups: LineupPair): GenericState {
     return {

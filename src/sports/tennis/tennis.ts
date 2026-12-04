@@ -3,11 +3,11 @@
 // configuration: the four shipped variants, the (empty) position catalog and
 // the league conventions. Singles vs doubles is the entrant kind (like
 // badminton) — the module never inspects it.
-import type { CoreEv, EventEnvelope } from "../../core/events.ts";
+import { timedFlag, type CoreEv, type EventEnvelope } from "../../core/events.ts";
 import type { PositionCatalog } from "../../sport/catalog.ts";
 import { BO1_MATCH_TIEBREAK } from "../../sport/module.ts";
 import { declareNaturalBreaks, type NaturalBreaks } from "../../sport/natural-breaks.ts";
-import { makeNestedModule, type NestedEv, type NestedState } from "../nested/kernel.ts";
+import { makeNestedModule, nestedGamesWon, type NestedEv, type NestedState } from "../nested/kernel.ts";
 
 // No positions; one nominated unit (player or pair) per side.
 const positions: PositionCatalog = {
@@ -152,6 +152,9 @@ export const tennis: typeof nestedTennis = {
   configWriteIssues: (cfg) =>
     cfg.bestOf === 1 && cfg.finalSet !== "same" && "matchTiebreakTo" in cfg.finalSet ? [BO1_MATCH_TIEBREAK] : [],
   naturalBreaks: tennisNaturalBreaks(),
+  // W7a (RB7-S2; X-AM-9, X-AM-10) — americano/mexicano points are GAMES (6–4 → 6 and 4), summed across every set played
+  // under the resolved cfg (the division's variant and the stage's bestOf/set).
+  americano: { timed: timedFlag, pointsWon: nestedGamesWon },
 };
 
 /**
