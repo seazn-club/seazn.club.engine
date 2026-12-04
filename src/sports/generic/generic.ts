@@ -248,11 +248,24 @@ function awardedLine(state: GenericState, side: Side): string | null {
   return String(credit.perSide[side === "home" ? 0 : 1].for);
 }
 
+/** W7a (X-AM-11; design I6 "the score played") — the score a decided result is shown and ranked on: the result card's, else,
+ *  for a win or a draw decided with no card, the running tally as it stood. Only a Time decides over a bare tally (the module
+ *  never sees it: summaryOf lays the outcome over this state, and standingsDelta is handed it), so no other path moves. Null
+ *  where there is neither. `outcome` is the result being shown or ranked, not necessarily `state.outcome`. */
+function playedScore(state: GenericState, outcome: MatchOutcome | null): { home: number; away: number } | null {
+  if (state.score) return state.score;
+  if ((outcome?.kind === "win" || outcome?.kind === "draw") && state.running) return state.running;
+  return null;
+}
+
 function sideLine(state: GenericState, side: Side): string {
   const awarded = awardedLine(state, side);
   if (awarded !== null) return awarded;
   if (state.score && !creditReplacesCard(state)) return String(state.score[side]);
   const outcome = state.outcome;
+  // a Time's win or draw over a running tally: the tally is the score played (playedScore)
+  const tally = state.score === null ? playedScore(state, outcome) : null;
+  if (tally !== null) return String(tally[side]);
   // A live tally renders while the fixture is undecided; a decided fixture
   // always renders its result, never the tally.
   if (!outcome) return state.running ? String(state.running[side]) : "—";
@@ -275,10 +288,11 @@ function zeroMetrics(): Record<string, number> {
   return { for: 0, against: 0, diff: 0 };
 }
 
-function sideMetrics(state: GenericState, side: Side): Record<string, number> {
-  if (!state.score) return zeroMetrics();
-  const forScore = state.score[side];
-  const against = state.score[opponent(side)];
+function sideMetrics(state: GenericState, side: Side, outcome: MatchOutcome | null = state.outcome): Record<string, number> {
+  const score = playedScore(state, outcome);
+  if (!score) return zeroMetrics();
+  const forScore = score[side];
+  const against = score[opponent(side)];
   return { for: forScore, against, diff: forScore - against };
 }
 
@@ -761,8 +775,8 @@ export const generic: SportModule<GenericCfg, GenericEv, GenericState> = {
       case "win": {
         const winnerSide = sideOf(state, outcome.winner);
         const loserSide = opponent(winnerSide);
-        const winner = build(winnerSide, 1, 0, 0, points.w, sideMetrics(state, winnerSide));
-        const loser = build(loserSide, 0, 0, 1, points.l, sideMetrics(state, loserSide));
+        const winner = build(winnerSide, 1, 0, 0, points.w, sideMetrics(state, winnerSide, outcome));
+        const loser = build(loserSide, 0, 0, 1, points.l, sideMetrics(state, loserSide, outcome));
         return winnerSide === "home" ? [winner, loser] : [loser, winner];
       }
       case "award": {
@@ -785,8 +799,8 @@ export const generic: SportModule<GenericCfg, GenericEv, GenericState> = {
       case "draw":
       case "tie":
         return [
-          build("home", 0, 1, 0, points.d, sideMetrics(state, "home")),
-          build("away", 0, 1, 0, points.d, sideMetrics(state, "away")),
+          build("home", 0, 1, 0, points.d, sideMetrics(state, "home", outcome)),
+          build("away", 0, 1, 0, points.d, sideMetrics(state, "away", outcome)),
         ];
       case "no_result":
         return [

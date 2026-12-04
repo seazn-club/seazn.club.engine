@@ -442,6 +442,17 @@ describe("X-AM-11 the void of the Time reopens play; a stoppage takes a Time", (
 
 // ------------------------------------------------------------------------------------------------------- I6 readers
 
+/** The headline after Time, per sport × end, written out from the scripts (americano-scripts.testkit.ts): the score played, never
+ *  the module's own summary of the overlay (the code under test). Carrom's headline counts games, and the Time falls inside game 1
+ *  (carrom.ts summary), so it reads 0 — 0: the pad leads with the detail on a time-called carrom match (pr-body, PR B). */
+const TIME_HEADLINES: Readonly<Record<string, { level: string; lead: string }>> = {
+  badminton: { level: "0 — 0 (15–15)", lead: "0 — 0 (10–7)" },
+  carrom: { level: "0 — 0", lead: "0 — 0" },
+  generic: { level: "4 — 4", lead: "9 — 4" }, // the running tally the Time stood on (final review I1)
+  tabletennis: { level: "0 — 0 (5–5)", lead: "0 — 0 (7–4)" },
+  tennis: { level: "0 — 0 · 3–3", lead: "0 — 0 · 4–2" },
+};
+
 describe("X-AM-11 the readers of a fold read the time call (I6)", () => {
   it("X-AM-11 X-DR-1 after Time: matchEndFacts is decided, no ending sanction is pending, no decider is owed, and summaryOf lays the outcome over the score played, for a win and a draw (5 × 2)", () => {
     let cases = 0;
@@ -457,7 +468,7 @@ describe("X-AM-11 the readers of a fold read the time call (I6)", () => {
         const want = ruleOutcome(points);
         expect(outcomeOf(m as never, folded), `${m.key} ${end}`).toEqual(want);
         const summary = summaryOf(m as never, folded);
-        expect(summary, `${m.key} ${end}: the module's own summary of the played state, decided`).toEqual(m.summary({ ...(folded.state as object), outcome: want }));
+        expect(summary.headline, `${m.key} ${end}: the score played`).toBe(TIME_HEADLINES[m.key]![end]);
         expect(summary.perSide.map((p) => p.entrantId), `${m.key} ${end}`).toEqual([AM_HOME, AM_AWAY]);
         cases++;
       }
@@ -544,5 +555,34 @@ describe("X-AM-11 the forfeit dialog offers nothing after Time (review m6)", () 
     });
     expect(n).toBe(5);
     expect(cases).toBe(10);
+  });
+});
+
+describe("X-AM-11 generic shows and ranks a Time over a running tally on that tally (final review I1)", () => {
+  it("X-AM-11 generic score: a 9–4 Time win reads 9 — 4 and ranks for 9 / against 4; a 4–4 Time draw reads 4 — 4 and ranks 4 / 4; a live tally and a result card are unchanged", () => {
+    const generic = builtinModules.find((m) => m.key === "generic")!;
+    const s = timeScriptsOf("generic");
+    const cfg = timedCfg(generic, s.rules);
+    const rank = (before: Ev[]) => {
+      const folded = write(generic, cfg, before);
+      const outcome = outcomeOf(generic as never, folded)!;
+      return {
+        headline: summaryOf(generic as never, folded).headline,
+        metrics: generic.standingsDelta(outcome, cfg as never, { kind: "league" } as never, folded.state as never).map((d) => d.metrics),
+      };
+    };
+    expect(rank([...s.lead.events, TIME])).toEqual({
+      headline: "9 — 4",
+      metrics: [{ for: 9, against: 4, diff: 5 }, { for: 4, against: 9, diff: -5 }],
+    });
+    expect(rank([...s.level.events, TIME])).toEqual({
+      headline: "4 — 4",
+      metrics: [{ for: 4, against: 4, diff: 0 }, { for: 4, against: 4, diff: 0 }],
+    });
+    // the same tally with no Time: live, the tally as it runs (the pre-W7a line)
+    expect(summaryOf(generic as never, write(generic, cfg, [...s.lead.events])).headline).toBe("9 — 4");
+    // a result card over a tally: the card, as before
+    const carded = [...s.lead.events, { type: "generic.result", payload: { p1Score: 21, p2Score: 18 } }];
+    expect(rank(carded)).toEqual({ headline: "21 — 18", metrics: [{ for: 21, against: 18, diff: 3 }, { for: 18, against: 21, diff: -3 }] });
   });
 });
