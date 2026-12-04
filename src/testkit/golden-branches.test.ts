@@ -662,11 +662,11 @@ describe("each verdict has teeth: the stream passes, its counterfactuals do not"
     "generic.time_called_level": /does not end on a core\.time_called/,
     "tabletennis.time_called_level": /does not end on a core\.time_called/,
     "tennis.time_called_level": /does not end on a core\.time_called/,
-    "badminton.time_called_win": /does not end on a core\\.time_called/,
-    "carrom.time_called_win": /does not end on a core\\.time_called/,
-    "generic.time_called_win": /does not end on a core\\.time_called/,
-    "tabletennis.time_called_win": /does not end on a core\\.time_called/,
-    "tennis.time_called_win": /does not end on a core\\.time_called/,
+    "badminton.time_called_win": /does not end on a core\.time_called/,
+    "carrom.time_called_win": /does not end on a core\.time_called/,
+    "generic.time_called_win": /does not end on a core\.time_called/,
+    "tabletennis.time_called_win": /does not end on a core\.time_called/,
+    "tennis.time_called_win": /does not end on a core\.time_called/,
   };
   /** Counterfactuals every story has: the key gone, and the deciding event (the last one in every story) dropped. */
   const common = (c: Case): Counterfactual[] => [
