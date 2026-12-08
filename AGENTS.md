@@ -54,13 +54,6 @@ nothing. GitHub Actions may not open pull requests in this organisation, so a pe
 
 A check that is red on `main` for a reason already owned elsewhere. A release or merge may pass over ONLY these, each matched by test name in the job log; anything else red stops the merge. Delete the line in the PR that fixes it.
 
-- **`Downstream (seazn-club/seazn.club@main on this PR's snapshot)`, its `pnpm run typecheck` step**, from PR #70 (W7a,
-  12.0.0) until seazn.club's W7a PR B moves to 12.0.0: app main cannot install 12.0.0 before it is released, so its
-  typecheck meets the declared breaks. Pass over ONLY `error TS2741` naming `timeCall` or `timeCalled`, `error TS2353`
-  naming `mode` on `AmericanoConfig`, and `error TS2724` naming `pairMexicanoRound` (22 sites on 2026-12-04); any other
-  error in that step, or any other step of the job, stops the merge. Owner ruling 2026-12-04. Delete this line in the
-  first engine PR after seazn.club's PR B merges.
-
 ## Porting a branch that was in flight at the cutover (D37)
 
 A seazn.club branch that edited `packages/engine` lands here as a patch:
