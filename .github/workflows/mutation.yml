@@ -58,6 +58,8 @@ on:
           - core-1
           - core-2
           - core-3
+          - core-4
+          - core-5
           - modules-1
           - modules-2
           - modules-3
@@ -69,6 +71,7 @@ on:
           - draws-2
           - draws-3
           - draws-4
+          - draws-5
           - sports-cricket-1
           - sports-cricket-2
           - sports-cricket-3
@@ -85,6 +88,8 @@ on:
           - sports-cricket-14
           - sports-cricket-15
           - sports-cricket-16
+          - sports-cricket-17
+          - sports-cricket-18
           - sports-football-1
           - sports-football-2
           - sports-football-3
@@ -94,6 +99,7 @@ on:
           - sports-football-7
           - sports-football-8
           - sports-football-9
+          - sports-football-10
           - sports-period-1
           - sports-period-2
           - sports-period-3
@@ -108,12 +114,16 @@ on:
           - sports-period-12
           - sports-period-13
           - sports-period-14
+          - sports-period-15
           - sports-setbased-1
           - sports-setbased-2
           - sports-setbased-3
           - sports-setbased-4
           - sports-setbased-5
           - sports-setbased-6
+          - sports-setbased-7
+          - sports-setbased-8
+          - sports-setbased-9
           - sports-nested-1
           - sports-nested-2
           - sports-nested-3

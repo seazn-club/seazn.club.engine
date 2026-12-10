@@ -166,9 +166,9 @@ describe("every engine source file has exactly one Stryker home (rulings 66, 67)
     for (const n of ["bracket", "bracket-layout", "roundrobin", "swiss", "americano", "participants", "feedgraph", "catch-up", "americano-order", "americano-whist", "mexicano"]) {
       expect(inMap(STRYKER_EXCLUDED, `src/scheduling/${n}.ts`), `${n} excluded`).toBe(false);
       expect(inMap(STRYKER_PLACEMENT_OUT_OF_SCOPE, `src/scheduling/${n}.ts`), `${n} placement`).toBe(false);
-      expect(draws.filter((e) => e === `src/scheduling/${n}.ts`), `${n} in exactly one draws leg`).toHaveLength(1);
+      expect(draws.filter((e) => e.replace(/#\d+$/, "") === `src/scheduling/${n}.ts`).length, `${n} in draws`).toBeGreaterThanOrEqual(1);
     }
-    expect(draws).toHaveLength(11);
+    expect(new Set(draws.map((e) => e.replace(/#\d+$/, ""))).size).toBe(11);
   });
 
   it("no in-scope production file imports payload-fixtures.ts, the file excluded because it feeds only the placement tests (review 4, R4-m4)", () => {

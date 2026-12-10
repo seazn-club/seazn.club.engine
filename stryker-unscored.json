@@ -9,6 +9,15 @@
     "line": 46
   },
   {
+    "file": "src/scheduling/swiss.ts",
+    "mutator": "BlockStatement",
+    "replacement": "{}",
+    "host": "pairRound",
+    "text": "): SwissPairResult {",
+    "nth": 1,
+    "line": 392
+  },
+  {
     "file": "src/sports/cricket/cricket.ts",
     "mutator": "BlockStatement",
     "replacement": "{}",
@@ -88,6 +97,15 @@
     "text": "): SportModule<PeriodCfg, PeriodEv, PeriodState> {",
     "nth": 1,
     "line": 1972
+  },
+  {
+    "file": "src/sports/period/kernel.ts",
+    "mutator": "BlockStatement",
+    "replacement": "{}",
+    "host": "makePeriodModule",
+    "text": "const padSpec = (cfg: PeriodCfg): PadSpec => {",
+    "nth": 1,
+    "line": 2195
   },
   {
     "file": "src/sports/period/kernel.ts",
