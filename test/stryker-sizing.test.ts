@@ -785,13 +785,14 @@ describe("stryker-timeouts.json is the rule applied to what the full run measure
       remeasured++;
     }
     expect(remeasured, "legs re-measured after the first run").toBeGreaterThan(0);
-    // the re-run of the parts (T20 step 2b): their runs are other runs of the same workflow on later commits, on the same runner
+    // the re-run of the parts (T20 step 2b, and subsequent group=all runs): their jobs are in other runs of the same workflow on later commits, on the same runner
     const sources = new Set<number>();
+    const jobs = new Set<number>();
     for (const s of Object.values(MEASURED.split)) {
-      for (const p of Object.values(s.parts)) if (p.basis === "measured") sources.add(p.run.id);
-      if (s.cancelledPart !== undefined) sources.add(s.cancelledPart.run.id);
+      for (const p of Object.values(s.parts)) if (p.basis === "measured") { sources.add(p.run.id); jobs.add(p.run.job); }
+      if (s.cancelledPart !== undefined) { sources.add(s.cancelledPart.run.id); jobs.add(s.cancelledPart.run.job); }
     }
-    expect(sources.size, "the runs the parts were measured in, one each").toBeGreaterThan(10);
+    expect(jobs.size, "the jobs the parts were measured in, one each").toBeGreaterThan(10);
     expect(sources.has(MEASURED.run.id), "none of them is the first run").toBe(false);
   });
 });
@@ -800,11 +801,11 @@ describe("a failing timeouts file tells its author what to write (FINAL-FIX M3)"
   it("a map with a timeout too high, one too low and one right names exactly the two, and the hint it prints is a file that passes", () => {
     const names = ["competition-1", "modules-3", "sports-cricket-10", "sports-period-1", "sports-period-8", "probe"];
     const ok = regeneratedTimeouts(names);
-    // by hand from the measurements: competition-1 took 2,036 s (33.9 min) cold after W2e and #1072 (job 123830744319) -> 3,054 s = 50.9 min -> 51; modules-3 took 1 minute -> the floor, 10; the first half of
-    // sports-cricket-10 RAN again cold after W2e (job 123830774268, 8,372 s) -> 12,558 s = 209.3 min -> 210; sports-period-1's first part RAN,
-    // 6,660 s -> 9,990 s = 166.5 min -> 167; sports-period-8 RAN again cold after W2d (job 122570515255, 7,758 s) -> 11,637 s = 193.95 min -> 194;
+    // by hand from the measurements: competition-1 took 2,298 s (38.3 min) cold in run 48084531035 (job 147541440925) -> 3,447 s = 57.5 min -> 58; modules-3 took 1 minute -> the floor, 10; the first half of
+    // sports-cricket-10 took 10,984 s (job 147541446210) -> 16,476 s = 274.6 min -> 275; sports-period-1's first part took
+    // 1,577 s (job 147541451772) -> 2,365.5 s = 39.4 min -> 40; sports-period-8 took 9,759 s (job 147541454725) -> 14,638.5 s = 244.0 min -> 244;
     // the probe 96 (a part that has not run is worked by hand in "the bootstrap of a NEW cut" above)
-    expect(ok).toEqual({ "competition-1": 51, "modules-3": 10, "sports-cricket-10": 210, "sports-period-1": 167, "sports-period-8": 194, probe: 96 });
+    expect(ok).toEqual({ "competition-1": 58, "modules-3": 10, "sports-cricket-10": 275, "sports-period-1": 40, "sports-period-8": 244, probe: 96 });
     const doctored = { ...ok, "competition-1": (ok["competition-1"] as number) + 120, "sports-cricket-10": (ok["sports-cricket-10"] as number) - 1 };
     const faults = Object.entries(doctored).flatMap(([g, t]) => timeoutFault(g, t, ok[g] as number) ?? []);
     expect(faults.map((f) => f.split(":")[0])).toEqual(["competition-1", "sports-cricket-10"]);
