@@ -45,13 +45,13 @@ export const STRYKER_SPLITS = {
   // (126 and 129, lines 3191-3452) sits inside `// Stryker disable all` around arbitraryEvent (W2b ruling 109), so a run counts them and tests 0
   // (cold run 41361638454: 126 counted, 0 run, 2 min). They stay legs because the sizing tests tile the file and keep the first run's
   // split record; dropping them needs a cold re-measure of a neighbour and a ruling on that record (owner, 2026-11-02: leave as is).
-  "src/sports/football/football.ts": ["fairPlayPoints", "applySinBinStart", "applyAbandon", "liftSide", "padSpec", "football.variants", "football.arbitraryEvent", "football.arbitraryEvent.if#7", "football.arbitraryEvent.if#11"],
-  "src/sports/generic/generic.ts": ["applyScore", "generic"],
+  "src/sports/football/football.ts": ["fairPlayPoints", "applySinBinStart", "applyAbandon", "liftSide", "padSpec", "padSpec.sinBinStartAction", "football.variants", "football.arbitraryEvent", "football.arbitraryEvent.if#7", "football.arbitraryEvent.if#11"],
+  "src/sports/generic/generic.ts": ["applyScore", "padSpec", "foldGenericStats", "generic"],
   "src/sports/hockey/hockey.ts": ["hockey"],
   "src/sports/icehockey/icehockey.ts": ["icehockey"],
-  "src/sports/nested/kernel.ts": ["setGamesWinner", "applySetSummary", "PLAUSIBLE_INTERRUPTION_SECONDS", "makeNestedModule", "makeNestedModule.summary", "makeNestedModule.standingsDelta", "makeNestedModule.arbitraryEvent.breakRoll"],
+  "src/sports/nested/kernel.ts": ["setGamesWinner", "applySetSummary", "PLAUSIBLE_INTERRUPTION_SECONDS", "nestedPadSpec.sanctionAction", "nestedMatchOutcomesFold", "makeNestedModule", "makeNestedModule.summary", "makeNestedModule.standingsDelta", "makeNestedModule.arbitraryEvent.breakRoll"],
   "src/sports/period/kernel.ts": ["sweepThroughPhase", "applyAdvance", "applyShot", "PeriodPreset", "makePeriodModule.padSpec.setPieceAction", "makePeriodModule.officialScore", "makePeriodModule.declaredPointsSets", "makePeriodModule.arbitraryEvent.if#2", "makePeriodModule.arbitraryEvent.if#7", "makePeriodModule.arbitraryEvent.if#10"],
-  "src/sports/setbased/kernel.ts": ["setWinner", "applyTimeout", "sideFieldsTheRotation", "sumSets", "setBasedPosition", "makeSetBasedModule.discipline", "makeSetBasedModule.onLineup"],
+  "src/sports/setbased/kernel.ts": ["setWinner", "applyTimeout", "sideFieldsTheRotation", "sumSets", "setBasedPadSpec.sanctionAction", "setBasedPosition", "makeSetBasedModule.discipline", "makeSetBasedModule.onLineup"],
 };
 
 /** One leg (= one CI job) per key. A leg is a list of `mutate` entries, read in order as Stryker itself reads them: a glob
@@ -183,18 +183,20 @@ export const STRYKER_GROUPS = {
   "sports-football-3": ["src/sports/football/football.ts#3"],
   // sports/football/football.ts part 4/10 379
   "sports-football-4": ["src/sports/football/football.ts#4"],
-  // sports/football/football.ts part 5/10 123; plus every other file under src/sports/football/ (new files land here)
+  // sports/football/football.ts part 5/11 123; plus every other file under src/sports/football/ (new files land here)
   "sports-football-5": ["src/sports/football/**/*.ts", "!src/sports/football/football.ts", "src/sports/football/football.ts#5", ...NO_TESTS],
-  // sports/football/football.ts part 7/10 388
-  "sports-football-6": ["src/sports/football/football.ts#7"],
-  // sports/football/football.ts part 8/10 126
-  "sports-football-7": ["src/sports/football/football.ts#8"],
-  // sports/football/football.ts part 9/10 129
-  "sports-football-8": ["src/sports/football/football.ts#9"],
-  // sports/football/football.ts part 10/10 126
-  "sports-football-9": ["src/sports/football/football.ts#10"],
-  // sports/football/football.ts part 6/10 230 (padSpec, split from sports-football-5)
+  // sports/football/football.ts part 8/11 388
+  "sports-football-6": ["src/sports/football/football.ts#8"],
+  // sports/football/football.ts part 9/11 126
+  "sports-football-7": ["src/sports/football/football.ts#9"],
+  // sports/football/football.ts part 10/11 129
+  "sports-football-8": ["src/sports/football/football.ts#10"],
+  // sports/football/football.ts part 11/11 126
+  "sports-football-9": ["src/sports/football/football.ts#11"],
+  // sports/football/football.ts part 6/11 107 (padSpec part 1/2, split from sports-football-5)
   "sports-football-10": ["src/sports/football/football.ts#6"],
+  // sports/football/football.ts part 7/11 123 (padSpec part 2/2, split from sports-football-10)
+  "sports-football-11": ["src/sports/football/football.ts#7"],
   // ---- sports-period ----
   // sports/hockey/hockey.ts part 1/2 192
   "sports-period-1": ["src/sports/hockey/hockey.ts#1"],
@@ -229,54 +231,64 @@ export const STRYKER_GROUPS = {
   // ---- sports-setbased ----
   // sports/setbased/badminton.ts 66, sports/setbased/tabletennis.ts 67, sports/setbased/volleyball.ts 171; plus every other file under src/sports/setbased/, src/sports/tennis/ (new files land here)
   "sports-setbased-1": ["src/sports/setbased/**/*.ts", "src/sports/tennis/**/*.ts", "!src/sports/setbased/kernel.ts", "!src/sports/tennis/tennis.ts", ...NO_TESTS],
-  // sports/setbased/kernel.ts part 1/8 207
+  // sports/setbased/kernel.ts part 1/9 90
   "sports-setbased-2": ["src/sports/setbased/kernel.ts#1"],
-  // sports/setbased/kernel.ts part 3/8 384
+  // sports/setbased/kernel.ts part 3/9 384
   "sports-setbased-3": ["src/sports/setbased/kernel.ts#3"],
-  // sports/setbased/kernel.ts part 4/8 188
+  // sports/setbased/kernel.ts part 4/9 188
   "sports-setbased-4": ["src/sports/setbased/kernel.ts#4"],
-  // sports/setbased/kernel.ts part 6/8 235
-  "sports-setbased-5": ["src/sports/setbased/kernel.ts#6"],
-  // sports/setbased/kernel.ts part 8/8 560
-  "sports-setbased-6": ["src/sports/setbased/kernel.ts#8"],
-  // sports/setbased/kernel.ts part 2/8 197 (second half of sports-setbased-2)
+  // sports/setbased/kernel.ts part 7/9 230
+  "sports-setbased-5": ["src/sports/setbased/kernel.ts#7"],
+  // sports/setbased/kernel.ts part 9/9 560
+  "sports-setbased-6": ["src/sports/setbased/kernel.ts#9"],
+  // sports/setbased/kernel.ts part 2/9 331 (second half of sports-setbased-2)
   "sports-setbased-7": ["src/sports/setbased/kernel.ts#2"],
-  // sports/setbased/kernel.ts part 5/8 216 (second half of sports-setbased-4)
+  // sports/setbased/kernel.ts part 5/9 95 (first half of sports-setbased-4's second half)
   "sports-setbased-8": ["src/sports/setbased/kernel.ts#5"],
-  // sports/setbased/kernel.ts part 7/8 214, sports/tennis/tennis.ts 97 (second half of sports-setbased-5)
-  "sports-setbased-9": ["src/sports/setbased/kernel.ts#7", "src/sports/tennis/tennis.ts"],
+  // sports/setbased/kernel.ts part 8/9 297, sports/tennis/tennis.ts 97 (second half of sports-setbased-5)
+  "sports-setbased-9": ["src/sports/setbased/kernel.ts#8", "src/sports/tennis/tennis.ts"],
+  // sports/setbased/kernel.ts part 6/9 117 (second half of sports-setbased-8)
+  "sports-setbased-10": ["src/sports/setbased/kernel.ts#6"],
   // ---- sports-nested ----
-  // sports/nested/kernel.ts part 1/8 242; plus every other file under src/sports/nested/ (new files land here)
+  // sports/nested/kernel.ts part 1/10 242; plus every other file under src/sports/nested/ (new files land here)
   "sports-nested-1": ["src/sports/nested/**/*.ts", "!src/sports/nested/kernel.ts", "src/sports/nested/kernel.ts#1", ...NO_TESTS],
-  // sports/nested/kernel.ts part 2/8 365
+  // sports/nested/kernel.ts part 2/10 365
   "sports-nested-2": ["src/sports/nested/kernel.ts#2"],
-  // sports/nested/kernel.ts part 3/8 364
+  // sports/nested/kernel.ts part 3/10 364
   "sports-nested-3": ["src/sports/nested/kernel.ts#3"],
-  // sports/nested/kernel.ts part 4/8 370
+  // sports/nested/kernel.ts part 4/10 81
   "sports-nested-4": ["src/sports/nested/kernel.ts#4"],
-  // sports/nested/kernel.ts part 5/8 90
-  "sports-nested-5": ["src/sports/nested/kernel.ts#5"],
-  // sports/nested/kernel.ts part 6/8 93
-  "sports-nested-6": ["src/sports/nested/kernel.ts#6"],
-  // sports/nested/kernel.ts part 7/8 96
-  "sports-nested-7": ["src/sports/nested/kernel.ts#7"],
-  // sports/nested/kernel.ts part 8/8 90
-  "sports-nested-8": ["src/sports/nested/kernel.ts#8"],
+  // sports/nested/kernel.ts part 7/10 123
+  "sports-nested-5": ["src/sports/nested/kernel.ts#7"],
+  // sports/nested/kernel.ts part 8/10 93
+  "sports-nested-6": ["src/sports/nested/kernel.ts#8"],
+  // sports/nested/kernel.ts part 9/10 96
+  "sports-nested-7": ["src/sports/nested/kernel.ts#9"],
+  // sports/nested/kernel.ts part 10/10 113
+  "sports-nested-8": ["src/sports/nested/kernel.ts#10"],
+  // sports/nested/kernel.ts part 5/10 175 (middle part of sports-nested-4)
+  "sports-nested-9": ["src/sports/nested/kernel.ts#5"],
+  // sports/nested/kernel.ts part 6/10 162 (last part of sports-nested-4)
+  "sports-nested-10": ["src/sports/nested/kernel.ts#6"],
   // ---- sports-other ----
-  // sports/boardgame/boardgame.ts part 1/2 362
+  // sports/boardgame/boardgame.ts part 1/2 691
   "sports-other-1": ["src/sports/boardgame/boardgame.ts#1"],
-  // sports/boardgame/boardgame.ts part 2/2 348
+  // sports/boardgame/boardgame.ts part 2/2 529
   "sports-other-2": ["src/sports/boardgame/boardgame.ts#2"],
-  // sports/carrom/carrom.ts part 1/3 216, sports/generic/generic.ts part 1/3 167
+  // sports/carrom/carrom.ts part 1/3 216, sports/generic/generic.ts part 1/5 206
   "sports-other-3": ["src/sports/carrom/carrom.ts#1", "src/sports/generic/generic.ts#1"],
-  // sports/carrom/carrom.ts part 2/3 395
+  // sports/carrom/carrom.ts part 2/3 462
   "sports-other-4": ["src/sports/carrom/carrom.ts#2"],
-  // sports/carrom/carrom.ts part 3/3 404, sports/index.ts 3
+  // sports/carrom/carrom.ts part 3/3 531, sports/index.ts 3
   "sports-other-5": ["src/sports/carrom/carrom.ts#3", "src/sports/index.ts"],
-  // sports/generic/generic.ts part 2/3 276, sports/squad-state.ts 66; plus every other file under src/sports/boardgame/, src/sports/carrom/, src/sports/generic/, src/sports/*.ts (new files land here)
+  // sports/generic/generic.ts part 2/5 186, sports/squad-state.ts 66; plus every other file under src/sports/boardgame/, src/sports/carrom/, src/sports/generic/, src/sports/*.ts (new files land here)
   "sports-other-6": ["src/sports/boardgame/**/*.ts", "src/sports/carrom/**/*.ts", "src/sports/generic/**/*.ts", "src/sports/*.ts", "!src/sports/boardgame/boardgame.ts", "!src/sports/carrom/carrom.ts", "!src/sports/generic/generic.ts", "!src/sports/index.ts", "src/sports/generic/generic.ts#2", ...NO_TESTS],
-  // sports/generic/generic.ts part 3/3 354
-  "sports-other-7": ["src/sports/generic/generic.ts#3"],
+  // sports/generic/generic.ts part 5/5 450
+  "sports-other-7": ["src/sports/generic/generic.ts#5"],
+  // sports/generic/generic.ts part 3/5 117 (padSpec, split from sports-other-6)
+  "sports-other-8": ["src/sports/generic/generic.ts#3"],
+  // sports/generic/generic.ts part 4/5 105 (foldGenericStats + GENERIC_AMERICANO, split from sports-other-6)
+  "sports-other-9": ["src/sports/generic/generic.ts#4"],
   // The PR self-proof (D3): one draw generator with a co-located test (roundrobin.test.ts). It is NOT a home in the sweep:
   // roundrobin.ts is in a draws leg too, and a PR runs only this. 134 mutants, measured, and the cost the hosted rate comes from.
   probe: ["src/scheduling/roundrobin.ts"],
@@ -293,11 +305,11 @@ export const STRYKER_FAMILIES = {
   modules: ["modules-1", "modules-2", "modules-3", "modules-4", "modules-5", "modules-6", "modules-7"],
   draws: ["draws-1", "draws-2", "draws-3", "draws-4", "draws-5"],
   "sports-cricket": ["sports-cricket-1", "sports-cricket-2", "sports-cricket-3", "sports-cricket-4", "sports-cricket-5", "sports-cricket-6", "sports-cricket-7", "sports-cricket-8", "sports-cricket-9", "sports-cricket-10", "sports-cricket-11", "sports-cricket-12", "sports-cricket-13", "sports-cricket-14", "sports-cricket-15", "sports-cricket-16", "sports-cricket-17", "sports-cricket-18"],
-  "sports-football": ["sports-football-1", "sports-football-2", "sports-football-3", "sports-football-4", "sports-football-5", "sports-football-6", "sports-football-7", "sports-football-8", "sports-football-9", "sports-football-10"],
+  "sports-football": ["sports-football-1", "sports-football-2", "sports-football-3", "sports-football-4", "sports-football-5", "sports-football-6", "sports-football-7", "sports-football-8", "sports-football-9", "sports-football-10", "sports-football-11"],
   "sports-period": ["sports-period-1", "sports-period-2", "sports-period-3", "sports-period-4", "sports-period-5", "sports-period-6", "sports-period-7", "sports-period-8", "sports-period-9", "sports-period-10", "sports-period-11", "sports-period-12", "sports-period-13", "sports-period-14", "sports-period-15"],
-  "sports-setbased": ["sports-setbased-1", "sports-setbased-2", "sports-setbased-3", "sports-setbased-4", "sports-setbased-5", "sports-setbased-6", "sports-setbased-7", "sports-setbased-8", "sports-setbased-9"],
-  "sports-nested": ["sports-nested-1", "sports-nested-2", "sports-nested-3", "sports-nested-4", "sports-nested-5", "sports-nested-6", "sports-nested-7", "sports-nested-8"],
-  "sports-other": ["sports-other-1", "sports-other-2", "sports-other-3", "sports-other-4", "sports-other-5", "sports-other-6", "sports-other-7"],
+  "sports-setbased": ["sports-setbased-1", "sports-setbased-2", "sports-setbased-3", "sports-setbased-4", "sports-setbased-5", "sports-setbased-6", "sports-setbased-7", "sports-setbased-8", "sports-setbased-9", "sports-setbased-10"],
+  "sports-nested": ["sports-nested-1", "sports-nested-2", "sports-nested-3", "sports-nested-4", "sports-nested-5", "sports-nested-6", "sports-nested-7", "sports-nested-8", "sports-nested-9", "sports-nested-10"],
+  "sports-other": ["sports-other-1", "sports-other-2", "sports-other-3", "sports-other-4", "sports-other-5", "sports-other-6", "sports-other-7", "sports-other-8", "sports-other-9"],
 };
 
 const PLACEMENT_REASON = "ruling 67: placement scheduling, low priority (a later wave may lift this)";

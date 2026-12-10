@@ -54,6 +54,7 @@ export declare const STRYKER_GROUPS: Record<
   | "sports-football-8"
   | "sports-football-9"
   | "sports-football-10"
+  | "sports-football-11"
   | "sports-period-1"
   | "sports-period-2"
   | "sports-period-3"
@@ -78,6 +79,7 @@ export declare const STRYKER_GROUPS: Record<
   | "sports-setbased-7"
   | "sports-setbased-8"
   | "sports-setbased-9"
+  | "sports-setbased-10"
   | "sports-nested-1"
   | "sports-nested-2"
   | "sports-nested-3"
@@ -86,6 +88,8 @@ export declare const STRYKER_GROUPS: Record<
   | "sports-nested-6"
   | "sports-nested-7"
   | "sports-nested-8"
+  | "sports-nested-9"
+  | "sports-nested-10"
   | "sports-other-1"
   | "sports-other-2"
   | "sports-other-3"
@@ -93,6 +97,8 @@ export declare const STRYKER_GROUPS: Record<
   | "sports-other-5"
   | "sports-other-6"
   | "sports-other-7"
+  | "sports-other-8"
+  | "sports-other-9"
   | "probe",
   string[]
 >;

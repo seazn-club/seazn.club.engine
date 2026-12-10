@@ -100,6 +100,7 @@ on:
           - sports-football-8
           - sports-football-9
           - sports-football-10
+          - sports-football-11
           - sports-period-1
           - sports-period-2
           - sports-period-3
@@ -124,6 +125,7 @@ on:
           - sports-setbased-7
           - sports-setbased-8
           - sports-setbased-9
+          - sports-setbased-10
           - sports-nested-1
           - sports-nested-2
           - sports-nested-3
@@ -132,6 +134,8 @@ on:
           - sports-nested-6
           - sports-nested-7
           - sports-nested-8
+          - sports-nested-9
+          - sports-nested-10
           - sports-other-1
           - sports-other-2
           - sports-other-3
@@ -139,6 +143,8 @@ on:
           - sports-other-5
           - sports-other-6
           - sports-other-7
+          - sports-other-8
+          - sports-other-9
           - probe
       incremental:
         description: "restore (default): a single-group dispatch restores the incremental file of an older commit, so its wall time and tested count are WARM and are not a measurement. cold: skip the restore, as the weekly and `all` runs do — the form a re-measure into stryker-measured.json needs"
