@@ -17,9 +17,10 @@
 // The older "passes at 256 MB" figure (core-1, before W2b) was taken on a low-mutant case and is stale: nothing below uses it.
 // A runaway allocating loop in a worker thread died after 13.9 s at 1024 MB and 42.3 s at 4096 MB (2026-10-05, a 12-core
 // machine): a larger cap is a slower kill, and the time at any cap in between is an interpolation, not a measurement.
-// ONE LEG IS THE EXCEPTION (owner ruling A, 2026-10-31): core-2 grew to 888 mutants, and its dry run ran out of memory at the
-// default cap and at the most the default's own rule allows (2730 MB); it ran to the end at 4096 MB. It alone gets 4096, and the
-// last describe of this file holds that, and what 4096 costs.
+// NO LEG IS AN EXCEPTION NOW. core-2 grew to 888 mutants (owner ruling A, 2026-10-31), and its dry run ran out of memory at the
+// default cap and at the most the default's own rule allows (2730 MB); it ran to the end at 4096 MB, and was given 4096 alone. In
+// 2026-12 it was cut into three legs (core-2, core-4, core-5: 155, 436 and 442 mutants) that each ran to the end at the default,
+// so the table is empty again; the last describe of this file holds that, and the measurements that retired the exception.
 // None of them is taken from the code under test.
 import { spawnSync } from "node:child_process";
 import { existsSync, readFileSync } from "node:fs";
@@ -37,7 +38,7 @@ const req = createRequire(import.meta.url);
  *  fail at, in MB. */
 const DRY_RUN_PASSES_AT_MB = 1792;
 const DRY_RUN_FAILS_AT_MB = 1536;
-/** The default cap those figures chose (stryker.config.mjs's note above `testRunnerNodeArgs`): every leg's but core-2's. */
+/** The default cap those figures chose (stryker.config.mjs's note above `testRunnerNodeArgs`): every leg's. */
 const DEFAULT_CAP_MB = 2560;
 /** The headroom over the least passing cap that the cap must keep: 1.4x. 2x (the margin the 256 MB figure allowed) is out of
  *  reach now: 3 children at 2 x 1792 MB are over half a hosted runner (asserted below, so the number is not just a comment). */
@@ -48,7 +49,7 @@ const RUNAWAY = { lowMb: 1024, lowSeconds: 13.9, highMb: 4096, highSeconds: 42.3
 const HOSTED = { cores: 4, memBytes: 16 * 1024 ** 3, workersPerSandbox: 1 };
 const HOSTED_CONCURRENCY = 3;
 const MB = 1024 ** 2;
-/** THE EXCEPTION'S MEASUREMENTS (seazn-club/seazn.club mutation.yml dispatches, cold, every log "Cache not found"; the tree engine #5
+/** THE RETIRED EXCEPTION'S MEASUREMENTS (seazn-club/seazn.club mutation.yml dispatches, cold, every log "Cache not found"; the tree engine #5
  *  re-measured against, which this repository's src/ copies). core-2 at 888 mutants (the instrumenter's count of this tree too):
  *  its dry run ran out of memory at 2560 MB (run 40984031307, job 123830750053, sha 499f6daf4) and at 2730 MB, the most the
  *  default's half-the-runner rule below allows (run 41153927287, job 124396508011, sha 46222a238): each "Child process ran out of
@@ -107,7 +108,7 @@ describe("carry (a): the Stryker runs' vitest does not turn a crashed child's st
   }, spawnBudget(1));
 });
 
-describe("carry (c): the runner child's heap is capped, so a runaway mutant dies in seconds (the DEFAULT cap: the probe's, and every leg's but core-2's)", () => {
+describe("carry (c): the runner child's heap is capped, so a runaway mutant dies in seconds (the DEFAULT cap: the probe's, and every leg's)", () => {
   const args = strykerConfig().testRunnerNodeArgs as string[] | undefined;
   const cap = (() => {
     const m = /^--max-old-space-size=(\d+)$/.exec(args?.[0] ?? "");
@@ -163,7 +164,7 @@ describe("carry (c): the runner child's heap is capped, so a runaway mutant dies
   });
 });
 
-describe("the ONE per-leg exception: core-2's runner child gets 4096 MB, every other leg the default (owner ruling A, 2026-10-31)", () => {
+describe("no per-leg exception: every leg's runner child gets the default cap, and core-2's old exception is retired by its cut (2026-12)", () => {
   const legs = Object.keys(STRYKER_GROUPS);
   const CHANGED = "(a changed-lines run)";
   /** Every leg's testRunnerNodeArgs, and a changed-lines run's (STRYKER_MUTATE), as Stryker loads the config: ONE plain node process
@@ -201,56 +202,43 @@ describe("the ONE per-leg exception: core-2's runner child gets 4096 MB, every o
     expect(Object.keys(caps).length, "configs checked").toBe(legs.length + 1);
   }, spawnBudget(1));
 
-  it("core-2 is the ONLY leg above the default cap and its cap is 4096 MB; every other leg, and a changed-lines run, keeps the default exactly", () => {
+  it("every leg, and a changed-lines run, keeps the default cap exactly: the per-leg table is empty", () => {
     const caps = capsByLeg();
-    const above = Object.entries(caps).filter(([, mb]) => mb > DEFAULT_CAP_MB).map(([g]) => g);
-    expect(above, "the legs above the default cap").toEqual([CORE2.leg]);
-    expect(caps[CORE2.leg], "core-2's cap").toBe(CORE2.passesAtMb);
     let checked = 0;
     for (const [g, mb] of Object.entries(caps)) {
-      if (g === CORE2.leg) continue;
       expect(mb, `${g} keeps the default cap`).toBe(DEFAULT_CAP_MB);
       checked++;
     }
-    // every leg but core-2, plus the changed-lines run
-    expect(checked, "configs held to the default").toBe(legs.length);
-    expect(checked).toBeGreaterThan(0);
+    expect(checked, "configs held to the default").toBe(legs.length + 1);
+    expect(STRYKER_HEAP_MB_BY_LEG, "an exception goes back in the table with the measurement that says so, and this test moves with it").toEqual({});
   }, spawnBudget(1));
 
-  it("the per-leg table names core-2 and nothing else (an entry for a name that is not a leg would be inert, and one for another leg is a second exception)", () => {
-    expect(STRYKER_HEAP_MB_BY_LEG).toEqual({ [CORE2.leg]: CORE2.passesAtMb });
-    const strays = Object.keys(STRYKER_HEAP_MB_BY_LEG).filter((g) => !legs.includes(g));
-    expect(strays, "entries that are not legs").toEqual([]);
-  });
-
-  it("the exception is measured both ways: above every cap core-2's dry run ran out of memory at, and no higher than the cap it ran to the end at (4096 is the most, not a floor)", () => {
-    const core2 = capsByLeg()[CORE2.leg] as number;
-    // the default itself failed, and so did the most the default's own rule allows (half the runner over 3 children: 2730.7 MB),
-    // so no value of the default could serve core-2: it is an exception, not a default to raise
+  it("the default is what 3 children fit in half a hosted runner, so a leg that needs more is cut, not given more (core-2 was)", () => {
+    expect(strykerConcurrency(HOSTED), "the hosted concurrency the default was sized for").toBe(HOSTED_CONCURRENCY);
+    expect(DEFAULT_CAP_MB * HOSTED_CONCURRENCY * MB, "3 children at the default are under half the runner").toBeLessThanOrEqual(HOSTED.memBytes / 2);
+    // the cap that failed core-2 at 888 mutants IS the default, and so is the most the half-runner rule allows less 170 MB
     expect(CORE2.failsAtMb).toContain(DEFAULT_CAP_MB);
     expect(Math.max(...CORE2.failsAtMb), "the default rule's own ceiling, whole MB").toBe(Math.floor(HOSTED.memBytes / 2 / HOSTED_CONCURRENCY / MB));
-    expect(core2, "above every cap the dry run failed at").toBeGreaterThan(Math.max(...CORE2.failsAtMb));
-    expect(core2, "no higher than the cap the leg was measured to pass at: above it nothing was run").toBeLessThanOrEqual(CORE2.passesAtMb);
-    // and a runaway mutant on core-2 dies in the time measured AT that cap (42.3 s): above 4096 MB no kill was timed
-    expect(core2, "no higher than the cap a runaway loop's death was timed at").toBeLessThanOrEqual(RUNAWAY.highMb);
-  }, spawnBudget(1));
-
-  it("core-2's children fit the runner as they were measured to: 3 at 4096 MB are 12 GiB, the three quarters of a hosted runner run 41153932848 ran to the end on, over the default's half (why it is an exception), and fewer sandboxes would put the leg over the split line", () => {
-    const core2 = capsByLeg()[CORE2.leg] as number;
-    expect(strykerConcurrency(HOSTED), "the hosted concurrency is the one the leg was measured at").toBe(CORE2.concurrency);
-    const children = core2 * CORE2.concurrency * MB;
-    const measuredCeiling = CORE2.passesAtMb * CORE2.concurrency * MB;
-    expect(measuredCeiling, "12 GiB is three quarters of the runner, 4 GiB left for Stryker's own process and the OS").toBe((HOSTED.memBytes * 3) / 4);
-    expect(children, "all of core-2's children at their cap, against what the measured run held").toBeLessThanOrEqual(measuredCeiling);
-    expect(children, "over the half the default is held to: the exception is a real departure, so it is pinned").toBeGreaterThan(HOSTED.memBytes / 2);
-    // the other way to fit the half (2 children at 4096) is not measured, and its phase alone would pass the split line
-    expect((CORE2.phaseSeconds * CORE2.concurrency) / (CORE2.concurrency - 1) / 60, "core-2's phase over one sandbox fewer, minutes").toBeGreaterThan(CORE2.splitLineMinutes);
-  }, spawnBudget(1));
-
-  it("the measurement the exception rests on is the one stryker-measured.json records for core-2 (one run, two readers)", () => {
-    const measured = JSON.parse(readFileSync(join(ENGINE, "stryker-measured.json"), "utf8")) as { measured: Record<string, { mutants: number; phaseSeconds: number; run?: { id: number; job: number; sha: string } }> };
-    const leg = measured.measured[CORE2.leg];
-    expect(leg, "core-2 is a measured leg").toBeDefined();
-    expect(leg).toMatchObject({ mutants: CORE2.mutants, phaseSeconds: CORE2.phaseSeconds, run: { id: 41153932848, job: 124396562181, sha: "49fd3dbd7" } });
   });
+
+  it("the cut that retired the exception is the one stryker-measured.json records: core-2 failed at 888 mutants, and each of its three parts ran to the end at the default with fewer", () => {
+    type Run = { id: number; job: number; sha: string };
+    type Part = { mutants: number; basis: string; wallSeconds: number; run: Run };
+    const data = JSON.parse(readFileSync(join(ENGINE, "stryker-measured.json"), "utf8")) as {
+      measured: Record<string, { mutants: number; phaseSeconds: number; run?: Run }>;
+      split: Record<string, { reason?: { kind: string; run: Run }; parts: Record<string, Part> }>;
+    };
+    // the old measurement, still recorded as the leg's own first run: 888 mutants at 4096 MB
+    expect(data.measured[CORE2.leg]).toMatchObject({ mutants: CORE2.mutants, phaseSeconds: CORE2.phaseSeconds, run: { id: 41153932848, job: 124396562181, sha: "49fd3dbd7" } });
+    // and the cut: why (the dry run out of memory at the default), and the parts that ran at it
+    const cut = data.split[CORE2.leg];
+    expect(cut, "core-2 is cut").toBeDefined();
+    expect(cut?.reason?.kind, "cut for memory").toBe("memory");
+    expect(Object.keys(cut?.parts ?? {}), "its three parts").toEqual(["core-2", "core-4", "core-5"]);
+    for (const [leg, p] of Object.entries(cut?.parts ?? {})) {
+      expect(p.basis, `${leg} ran`).toBe("measured");
+      expect(p.mutants, `${leg} holds fewer mutants than the 888 that ran out of memory at ${DEFAULT_CAP_MB} MB`).toBeLessThan(CORE2.mutants);
+      expect(capsByLeg()[leg], `${leg} ran at the default cap`).toBe(DEFAULT_CAP_MB);
+    }
+  }, spawnBudget(1));
 });
