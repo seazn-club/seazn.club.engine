@@ -42,25 +42,25 @@
       }
     },
     "competition-4": {
-      "mutants": 605,
-      "wallSeconds": 250,
-      "dryRunSeconds": 90,
-      "phaseSeconds": 141,
+      "mutants": 770,
+      "wallSeconds": 379,
+      "dryRunSeconds": 92,
+      "phaseSeconds": 267,
       "run": {
-        "id": 42425116817,
-        "job": 128562161377,
-        "sha": "5fdc93a71"
+        "id": 48513367350,
+        "job": 149037121368,
+        "sha": "213e9641a"
       }
     },
     "competition-5": {
-      "mutants": 1125,
-      "wallSeconds": 2824,
-      "dryRunSeconds": 99,
-      "phaseSeconds": 2705,
+      "mutants": 1728,
+      "wallSeconds": 6011,
+      "dryRunSeconds": 189,
+      "phaseSeconds": 5805,
       "run": {
-        "id": 42418404402,
-        "job": 128542063258,
-        "sha": "19c003b6e"
+        "id": 48513372915,
+        "job": 149037164738,
+        "sha": "213e9641a"
       }
     },
     "competition-6": {
@@ -75,14 +75,14 @@
       }
     },
     "competition-7": {
-      "mutants": 493,
-      "wallSeconds": 1943,
-      "dryRunSeconds": 124,
-      "phaseSeconds": 1799,
+      "mutants": 497,
+      "wallSeconds": 2490,
+      "dryRunSeconds": 201,
+      "phaseSeconds": 2265,
       "run": {
-        "id": 42425119045,
-        "job": 128562195179,
-        "sha": "5fdc93a71"
+        "id": 48513379333,
+        "job": 149037265786,
+        "sha": "213e9641a"
       }
     },
     "core-1": {
@@ -186,13 +186,13 @@
     },
     "modules-7": {
       "mutants": 551,
-      "wallSeconds": 740,
-      "dryRunSeconds": 185,
-      "phaseSeconds": 521,
+      "wallSeconds": 6845,
+      "dryRunSeconds": 174,
+      "phaseSeconds": 6652,
       "run": {
-        "id": 38442818620,
-        "job": 115453572799,
-        "sha": "3b580141b"
+        "id": 48513398811,
+        "job": 149037253482,
+        "sha": "213e9641a"
       }
     },
     "draws-1": {
@@ -218,10 +218,15 @@
       }
     },
     "draws-3": {
-      "mutants": 401,
-      "wallSeconds": 867,
-      "dryRunSeconds": 155,
-      "phaseSeconds": 675
+      "mutants": 725,
+      "wallSeconds": 1834,
+      "dryRunSeconds": 167,
+      "phaseSeconds": 1648,
+      "run": {
+        "id": 48513404865,
+        "job": 149037385455,
+        "sha": "213e9641a"
+      }
     },
     "draws-4": {
       "mutants": 989,
@@ -336,14 +341,14 @@
       }
     },
     "sports-cricket-12": {
-      "mutants": 462,
-      "wallSeconds": 2261,
-      "dryRunSeconds": 134,
-      "phaseSeconds": 2107,
+      "mutants": 463,
+      "wallSeconds": 3541,
+      "dryRunSeconds": 202,
+      "phaseSeconds": 3314,
       "run": {
-        "id": 41361608559,
-        "job": 125012999354,
-        "sha": "081f7de3c"
+        "id": 48513446573,
+        "job": 149037394646,
+        "sha": "213e9641a"
       }
     },
     "sports-cricket-13": {
@@ -402,14 +407,14 @@
       }
     },
     "sports-football-4": {
-      "mutants": 418,
-      "wallSeconds": 7049,
-      "dryRunSeconds": 135,
-      "phaseSeconds": 6891,
+      "mutants": 442,
+      "wallSeconds": 11436,
+      "dryRunSeconds": 259,
+      "phaseSeconds": 11155,
       "run": {
-        "id": 39405555798,
-        "job": 118574351503,
-        "sha": "99f86e0b3"
+        "id": 48513468103,
+        "job": 149037455035,
+        "sha": "213e9641a"
       }
     },
     "sports-football-5": {
@@ -603,42 +608,47 @@
       "phaseSeconds": 10893
     },
     "sports-other-1": {
-      "mutants": 664,
-      "wallSeconds": 8594,
-      "dryRunSeconds": 137,
-      "phaseSeconds": 8429,
+      "mutants": 691,
+      "wallSeconds": 7538,
+      "dryRunSeconds": 192,
+      "phaseSeconds": 7331,
       "run": {
-        "id": 39405567566,
-        "job": 118574446626,
-        "sha": "99f86e0b3"
+        "id": 48513559060,
+        "job": 149037771488,
+        "sha": "213e9641a"
       }
     },
     "sports-other-2": {
-      "mutants": 540,
-      "wallSeconds": 4636,
-      "dryRunSeconds": 218,
-      "phaseSeconds": 4393,
+      "mutants": 529,
+      "wallSeconds": 6926,
+      "dryRunSeconds": 254,
+      "phaseSeconds": 6649,
       "run": {
-        "id": 40613470868,
-        "job": 122570440985,
-        "sha": "651d2a735"
+        "id": 48513565976,
+        "job": 149037863147,
+        "sha": "213e9641a"
       }
     },
     "sports-other-3": {
-      "mutants": 383,
-      "wallSeconds": 5089,
-      "dryRunSeconds": 137,
-      "phaseSeconds": 4921
+      "mutants": 422,
+      "wallSeconds": 5618,
+      "dryRunSeconds": 197,
+      "phaseSeconds": 5395,
+      "run": {
+        "id": 48513572430,
+        "job": 149037835698,
+        "sha": "213e9641a"
+      }
     },
     "sports-other-4": {
-      "mutants": 461,
-      "wallSeconds": 7122,
-      "dryRunSeconds": 116,
-      "phaseSeconds": 6973,
+      "mutants": 462,
+      "wallSeconds": 3765,
+      "dryRunSeconds": 159,
+      "phaseSeconds": 3589,
       "run": {
-        "id": 38442521822,
-        "job": 115452576324,
-        "sha": "3b580141b"
+        "id": 48513578408,
+        "job": 149037852843,
+        "sha": "213e9641a"
       }
     },
     "sports-other-5": {
@@ -664,14 +674,14 @@
       }
     },
     "sports-other-7": {
-      "mutants": 452,
-      "wallSeconds": 4056,
-      "dryRunSeconds": 174,
-      "phaseSeconds": 3854,
+      "mutants": 450,
+      "wallSeconds": 4031,
+      "dryRunSeconds": 243,
+      "phaseSeconds": 3767,
       "run": {
-        "id": 40613477570,
-        "job": 122570456227,
-        "sha": "651d2a735"
+        "id": 48513593005,
+        "job": 149037888886,
+        "sha": "213e9641a"
       }
     }
   },
@@ -735,15 +745,15 @@
       "parts": {
         "sports-cricket-9": {
           "mutants": 173,
-          "basis": "measured",
-          "wallSeconds": 3747,
-          "dryRunSeconds": 94,
-          "phaseSeconds": 3627,
+          "wallSeconds": 7496,
+          "dryRunSeconds": 209,
+          "phaseSeconds": 7267,
           "run": {
-            "id": 37538987509,
-            "job": 112527140683,
-            "sha": "34ac56eb7"
-          }
+            "id": 48513440306,
+            "job": 149037365666,
+            "sha": "213e9641a"
+          },
+          "basis": "measured"
         },
         "sports-cricket-15": {
           "mutants": 206,
@@ -971,20 +981,20 @@
       }
     },
     "sports-nested-5": {
-      "mutants": 520,
+      "mutants": 511,
       "lost": 3,
       "parts": {
         "sports-nested-5": {
-          "mutants": 132,
-          "basis": "measured",
-          "wallSeconds": 1473,
-          "dryRunSeconds": 168,
-          "phaseSeconds": 1272,
+          "mutants": 123,
+          "wallSeconds": 1832,
+          "dryRunSeconds": 171,
+          "phaseSeconds": 1638,
           "run": {
-            "id": 40984052592,
-            "job": 123830822445,
-            "sha": "499f6daf4"
-          }
+            "id": 48513551953,
+            "job": 149037768911,
+            "sha": "213e9641a"
+          },
+          "basis": "measured"
         },
         "sports-nested-6": {
           "mutants": 117,
@@ -1021,6 +1031,495 @@
             "job": 147541461522,
             "sha": "061e33f5a"
           }
+        }
+      }
+    },
+    "core-2": {
+      "mutants": 1033,
+      "lost": 0,
+      "reason": {
+        "kind": "memory",
+        "wallSeconds": 958,
+        "run": {
+          "id": 48084531035,
+          "job": 147541441222,
+          "sha": "061e33f5a"
+        }
+      },
+      "parts": {
+        "core-2": {
+          "mutants": 155,
+          "wallSeconds": 1406,
+          "dryRunSeconds": 216,
+          "phaseSeconds": 1164,
+          "run": {
+            "id": 48513386303,
+            "job": 149037190332,
+            "sha": "213e9641a"
+          },
+          "basis": "measured"
+        },
+        "core-4": {
+          "mutants": 436,
+          "wallSeconds": 3093,
+          "dryRunSeconds": 207,
+          "phaseSeconds": 2859,
+          "run": {
+            "id": 48513313759,
+            "job": 149036961377,
+            "sha": "213e9641a"
+          },
+          "basis": "measured"
+        },
+        "core-5": {
+          "mutants": 442,
+          "wallSeconds": 4138,
+          "dryRunSeconds": 171,
+          "phaseSeconds": 3951,
+          "run": {
+            "id": 48513392947,
+            "job": 149037225666,
+            "sha": "213e9641a"
+          },
+          "basis": "measured"
+        }
+      }
+    },
+    "draws-4": {
+      "mutants": 1357,
+      "lost": 1,
+      "reason": {
+        "kind": "cancelled",
+        "wallSeconds": 10464,
+        "run": {
+          "id": 48084531035,
+          "job": 147541441307,
+          "sha": "061e33f5a"
+        }
+      },
+      "parts": {
+        "draws-4": {
+          "mutants": 758,
+          "wallSeconds": 4109,
+          "dryRunSeconds": 123,
+          "phaseSeconds": 3962,
+          "run": {
+            "id": 48513411897,
+            "job": 149037274585,
+            "sha": "213e9641a"
+          },
+          "basis": "measured"
+        },
+        "draws-5": {
+          "mutants": 598,
+          "wallSeconds": 2771,
+          "dryRunSeconds": 121,
+          "phaseSeconds": 2629,
+          "run": {
+            "id": 48513420912,
+            "job": 149037304561,
+            "sha": "213e9641a"
+          },
+          "basis": "measured"
+        }
+      }
+    },
+    "sports-cricket-7": {
+      "mutants": 309,
+      "lost": 0,
+      "reason": {
+        "kind": "over-line",
+        "wallSeconds": 12656,
+        "run": {
+          "id": 48084531035,
+          "job": 147541445227,
+          "sha": "061e33f5a"
+        }
+      },
+      "parts": {
+        "sports-cricket-7": {
+          "mutants": 212,
+          "wallSeconds": 6458,
+          "dryRunSeconds": 152,
+          "phaseSeconds": 6289,
+          "run": {
+            "id": 48513427029,
+            "job": 149037340571,
+            "sha": "213e9641a"
+          },
+          "basis": "measured"
+        },
+        "sports-cricket-17": {
+          "mutants": 97,
+          "wallSeconds": 1071,
+          "dryRunSeconds": 179,
+          "phaseSeconds": 855,
+          "run": {
+            "id": 48513454208,
+            "job": 149037430186,
+            "sha": "213e9641a"
+          },
+          "basis": "measured"
+        }
+      }
+    },
+    "sports-cricket-8": {
+      "mutants": 387,
+      "lost": 0,
+      "reason": {
+        "kind": "cancelled",
+        "wallSeconds": 8539,
+        "run": {
+          "id": 48084531035,
+          "job": 147541445521,
+          "sha": "061e33f5a"
+        }
+      },
+      "parts": {
+        "sports-cricket-8": {
+          "mutants": 103,
+          "wallSeconds": 1691,
+          "dryRunSeconds": 179,
+          "phaseSeconds": 1477,
+          "run": {
+            "id": 48513433101,
+            "job": 149037367684,
+            "sha": "213e9641a"
+          },
+          "basis": "measured"
+        },
+        "sports-cricket-18": {
+          "mutants": 284,
+          "wallSeconds": 9875,
+          "dryRunSeconds": 249,
+          "phaseSeconds": 9606,
+          "run": {
+            "id": 48513460303,
+            "job": 149037448603,
+            "sha": "213e9641a"
+          },
+          "basis": "measured"
+        }
+      }
+    },
+    "sports-football-5": {
+      "mutants": 354,
+      "lost": 1,
+      "reason": {
+        "kind": "over-line",
+        "wallSeconds": 13369,
+        "run": {
+          "id": 48084531035,
+          "job": 147541449762,
+          "sha": "061e33f5a"
+        }
+      },
+      "parts": {
+        "sports-football-5": {
+          "mutants": 123,
+          "wallSeconds": 2561,
+          "dryRunSeconds": 202,
+          "phaseSeconds": 2330,
+          "run": {
+            "id": 48513476354,
+            "job": 149037506807,
+            "sha": "213e9641a"
+          },
+          "basis": "measured"
+        },
+        "sports-football-10": {
+          "mutants": 106,
+          "wallSeconds": 9130,
+          "dryRunSeconds": 270,
+          "phaseSeconds": 8830,
+          "run": {
+            "id": 48567876723,
+            "job": 149227639195,
+            "sha": "230de41a8"
+          },
+          "basis": "measured"
+        },
+        "sports-football-11": {
+          "mutants": 124,
+          "wallSeconds": 11517,
+          "dryRunSeconds": 245,
+          "phaseSeconds": 11244,
+          "run": {
+            "id": 48567884027,
+            "job": 149227686241,
+            "sha": "230de41a8"
+          },
+          "basis": "measured"
+        }
+      }
+    },
+    "sports-period-7": {
+      "mutants": 314,
+      "lost": 1,
+      "reason": {
+        "kind": "over-line",
+        "wallSeconds": 15858,
+        "run": {
+          "id": 48084531035,
+          "job": 147541454782,
+          "sha": "061e33f5a"
+        }
+      },
+      "parts": {
+        "sports-period-7": {
+          "mutants": 164,
+          "wallSeconds": 5619,
+          "dryRunSeconds": 175,
+          "phaseSeconds": 5420,
+          "run": {
+            "id": 48513490690,
+            "job": 149037539640,
+            "sha": "213e9641a"
+          },
+          "basis": "measured"
+        },
+        "sports-period-15": {
+          "mutants": 149,
+          "wallSeconds": 5962,
+          "dryRunSeconds": 144,
+          "phaseSeconds": 5801,
+          "run": {
+            "id": 48513497789,
+            "job": 149037576014,
+            "sha": "213e9641a"
+          },
+          "basis": "measured"
+        }
+      }
+    },
+    "sports-setbased-2": {
+      "mutants": 421,
+      "lost": 0,
+      "reason": {
+        "kind": "over-line",
+        "wallSeconds": 12039,
+        "run": {
+          "id": 48084531035,
+          "job": 147541456591,
+          "sha": "061e33f5a"
+        }
+      },
+      "parts": {
+        "sports-setbased-2": {
+          "mutants": 90,
+          "wallSeconds": 2972,
+          "dryRunSeconds": 257,
+          "phaseSeconds": 2695,
+          "run": {
+            "id": 48513504415,
+            "job": 149037582548,
+            "sha": "213e9641a"
+          },
+          "basis": "measured"
+        },
+        "sports-setbased-7": {
+          "mutants": 331,
+          "wallSeconds": 9113,
+          "dryRunSeconds": 323,
+          "phaseSeconds": 8761,
+          "run": {
+            "id": 48513522240,
+            "job": 149037747808,
+            "sha": "213e9641a"
+          },
+          "basis": "measured"
+        }
+      }
+    },
+    "sports-setbased-4": {
+      "mutants": 401,
+      "lost": 1,
+      "reason": {
+        "kind": "cancelled",
+        "wallSeconds": 11354,
+        "run": {
+          "id": 48084531035,
+          "job": 147541458299,
+          "sha": "061e33f5a"
+        }
+      },
+      "parts": {
+        "sports-setbased-4": {
+          "mutants": 188,
+          "wallSeconds": 1909,
+          "dryRunSeconds": 252,
+          "phaseSeconds": 1634,
+          "run": {
+            "id": 48513510454,
+            "job": 149037613782,
+            "sha": "213e9641a"
+          },
+          "basis": "measured"
+        },
+        "sports-setbased-8": {
+          "mutants": 95,
+          "wallSeconds": 5956,
+          "dryRunSeconds": 252,
+          "phaseSeconds": 5674,
+          "run": {
+            "id": 48567890820,
+            "job": 149227699503,
+            "sha": "230de41a8"
+          },
+          "basis": "measured"
+        },
+        "sports-setbased-10": {
+          "mutants": 117,
+          "wallSeconds": 5819,
+          "dryRunSeconds": 162,
+          "phaseSeconds": 5632,
+          "run": {
+            "id": 48567897763,
+            "job": 149227721177,
+            "sha": "230de41a8"
+          },
+          "basis": "measured"
+        }
+      }
+    },
+    "sports-setbased-5": {
+      "mutants": 624,
+      "lost": 0,
+      "reason": {
+        "kind": "cancelled",
+        "wallSeconds": 10800,
+        "run": {
+          "id": 48084531035,
+          "job": 147541458253,
+          "sha": "061e33f5a"
+        }
+      },
+      "parts": {
+        "sports-setbased-5": {
+          "mutants": 230,
+          "wallSeconds": 7486,
+          "dryRunSeconds": 203,
+          "phaseSeconds": 7261,
+          "run": {
+            "id": 48513516239,
+            "job": 149037607559,
+            "sha": "213e9641a"
+          },
+          "basis": "measured"
+        },
+        "sports-setbased-9": {
+          "mutants": 394,
+          "wallSeconds": 6650,
+          "dryRunSeconds": 268,
+          "phaseSeconds": 6360,
+          "run": {
+            "id": 48513535335,
+            "job": 149037788351,
+            "sha": "213e9641a"
+          },
+          "basis": "measured"
+        }
+      }
+    },
+    "sports-nested-4": {
+      "mutants": 419,
+      "lost": 1,
+      "reason": {
+        "kind": "over-line",
+        "wallSeconds": 18016,
+        "run": {
+          "id": 48513545016,
+          "job": 149037718930,
+          "sha": "213e9641a"
+        }
+      },
+      "parts": {
+        "sports-nested-4": {
+          "mutants": 81,
+          "wallSeconds": 5767,
+          "dryRunSeconds": 271,
+          "phaseSeconds": 5475,
+          "run": {
+            "id": 48567931892,
+            "job": 149227876955,
+            "sha": "230de41a8"
+          },
+          "basis": "measured"
+        },
+        "sports-nested-9": {
+          "mutants": 175,
+          "wallSeconds": 9401,
+          "dryRunSeconds": 198,
+          "phaseSeconds": 9181,
+          "run": {
+            "id": 48567940626,
+            "job": 149227889086,
+            "sha": "230de41a8"
+          },
+          "basis": "measured"
+        },
+        "sports-nested-10": {
+          "mutants": 162,
+          "wallSeconds": 6363,
+          "dryRunSeconds": 263,
+          "phaseSeconds": 6025,
+          "run": {
+            "id": 48567947607,
+            "job": 149227909070,
+            "sha": "230de41a8"
+          },
+          "basis": "measured"
+        }
+      }
+    },
+    "sports-other-6": {
+      "mutants": 474,
+      "lost": 0,
+      "reason": {
+        "kind": "over-line",
+        "wallSeconds": 17699,
+        "run": {
+          "id": 48513586071,
+          "job": 149037851841,
+          "sha": "213e9641a"
+        }
+      },
+      "parts": {
+        "sports-other-6": {
+          "mutants": 252,
+          "wallSeconds": 4068,
+          "dryRunSeconds": 186,
+          "phaseSeconds": 3856,
+          "run": {
+            "id": 48567906409,
+            "job": 149227787236,
+            "sha": "230de41a8"
+          },
+          "basis": "measured"
+        },
+        "sports-other-8": {
+          "mutants": 117,
+          "wallSeconds": 7266,
+          "dryRunSeconds": 236,
+          "phaseSeconds": 7009,
+          "run": {
+            "id": 48567914014,
+            "job": 149227793252,
+            "sha": "230de41a8"
+          },
+          "basis": "measured"
+        },
+        "sports-other-9": {
+          "mutants": 105,
+          "wallSeconds": 2510,
+          "dryRunSeconds": 156,
+          "phaseSeconds": 2334,
+          "run": {
+            "id": 48567921138,
+            "job": 149227887003,
+            "sha": "230de41a8"
+          },
+          "basis": "measured"
         }
       }
     }

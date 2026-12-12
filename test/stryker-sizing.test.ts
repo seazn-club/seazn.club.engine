@@ -13,7 +13,7 @@
 // or the pace of a cancelled leg); T20 step 2b RAN all 17 parts, the projections were off by 0.23x to 1.5x (the note on
 // PROJECTED_LINE_MINUTES below), and every part that has run is now timed from its own measured wall, like
 // a leg that was never cut. The last projections went the same way: the one part the re-run cancelled at its timeout again
-// (sports-period-9) was cut into three, those three were RUN, and every one of the 81 legs is now timed from its own job's wall. The
+// (sports-period-9) was cut into three, those three were RUN, and every one of the 97 legs is now timed from its own job's wall. The
 // pace rule stays in this file for the next cut, which needs a timeout before it can be dispatched at all (a part has to run once to be
 // measured), and a test holds that no part is left on it when a branch merges.
 import { spawn } from "node:child_process";
@@ -186,7 +186,11 @@ interface RatedPart { mutants: number; basis: "rate"; phaseSeconds: number }
 type SplitPart = MeasuredPart | RatedPart;
 /** A part that RAN and was cancelled at its timeout because it was over the line, then cut again: its pace, as a cancelled leg's. */
 interface CancelledPart extends CancelledLeg { leg: string; cut: string; wallSeconds: number; run: Source; replacedBy: string[] }
-interface SplitLeg { mutants: number; lost: number; parts: Record<string, SplitPart>; cancelledPart?: CancelledPart }
+/** Why a leg that did not outrun the line on a measurement of its own was cut anyway (a leg that RAN over the line needs none). `over-line`: its job
+ *  ran, or was cancelled at its timeout, past the line (`wallSeconds` says how far); `cancelled`: cancelled at a timeout set before it was measured, under the
+ *  line but near it, with the parts measured since; `memory`: its dry run ran out of memory (core-2, at the default cap, so it is cut instead of given a larger one). */
+interface SplitReason { kind: "over-line" | "cancelled" | "memory"; wallSeconds: number; run: Source }
+interface SplitLeg { mutants: number; lost: number; parts: Record<string, SplitPart>; cancelledPart?: CancelledPart; reason?: SplitReason }
 interface Measured {
   run: { id: number; sha: string; attempts: number; runner: string; concurrency: number; maxParallel: number };
   measured: Record<string, MeasuredLeg>;
@@ -313,7 +317,7 @@ describe("the probe's hosted sample, and the timeout rule on hand-worked numbers
   });
 
   it("the bootstrap of a NEW cut, on a leg that is not in the data: a part that has not run is planned from the pace of the part it replaced, a part that has is planned from its own wall, and neither is guessed (worked by hand)", () => {
-    // no real part is on a pace any more (all 81 legs ran), so this path is reached only by a fixture, and it must stay right: a cut needs
+    // no real part is on a pace any more (all 97 legs ran), so this path is reached only by a fixture, and it must stay right: a cut needs
     // a timeout before it can be dispatched, and the dispatch is what measures it
     const run: Source = { id: 1, job: 2, sha: "abcdef012" };
     const data: Measured = {
@@ -412,9 +416,17 @@ describe("every leg is under the 200-minute split line, from what the full run m
   it("the line is not vacuous: every leg that was cut was over it or cancelled, and every leg left whole is under it (the split catches what it exists for)", () => {
     let cut = 0;
     let recut = 0;
+    let reasoned = 0;
     for (const [g, s] of Object.entries(MEASURED.split)) {
       const ran = MEASURED.measured[g];
-      if (ran !== undefined) expect(ran.wallSeconds / 60, `${g} ran ${(ran.wallSeconds / 60).toFixed(1)} min and was cut`).toBeGreaterThan(SPLIT_LINE_MINUTES);
+      if (s.reason !== undefined) {
+        // a leg cut since the first run says why, from the job that showed it (its run, job and commit are where the log is)
+        expect(Number.isInteger(s.reason.run.id) && Number.isInteger(s.reason.run.job), `${g}: the job that showed why`).toBe(true);
+        expect(s.reason.run.sha, `${g}: the commit it ran`).toMatch(/^[0-9a-f]{9}$/);
+        if (s.reason.kind === "over-line") expect(s.reason.wallSeconds / 60, `${g}: cut for being over the line, at ${(s.reason.wallSeconds / 60).toFixed(1)} min`).toBeGreaterThan(SPLIT_LINE_MINUTES);
+        else expect(s.reason.wallSeconds, `${g}: a ${s.reason.kind} job has a wall`).toBeGreaterThan(0);
+        reasoned++;
+      } else if (ran !== undefined) expect(ran.wallSeconds / 60, `${g} ran ${(ran.wallSeconds / 60).toFixed(1)} min and was cut`).toBeGreaterThan(SPLIT_LINE_MINUTES);
       else expect(MEASURED.cancelled[g], `${g} was cut, so it was cancelled or over the line`).toBeDefined();
       expect(Object.keys(s.parts).length, `${g} was cut into parts`).toBeGreaterThan(1);
       // a part that ran and was cut AGAIN was over the line too: it was cancelled at its timeout, so its wall is its timeout's
@@ -426,6 +438,7 @@ describe("every leg is under the 200-minute split line, from what the full run m
       cut++;
     }
     expect(recut, "parts cut again after the re-run").toBeGreaterThan(0);
+    expect(reasoned, "legs cut since the first run say why").toBeGreaterThan(0);
     expect(cut, "legs cut").toBe(Object.keys(MEASURED.split).length);
     let whole = 0;
     for (const [g, m] of Object.entries(MEASURED.measured)) {
@@ -466,6 +479,7 @@ describe("every leg is under the 200-minute split line, from what the full run m
     const byLeg = await counts();
     let lost = 0;
     let parts = 0;
+    let rangeless = 0;
     let boundaries = 0;
     const lostByCuts: Unscored[] = [];
     const drifted: string[] = [];
@@ -495,9 +509,12 @@ describe("every leg is under the 200-minute split line, from what the full run m
       expect(own, `${g}: the containers its own cuts leave in no part, by the instrumenter, are the ${s.lost} the file records`).toBe(s.lost);
       lost += s.lost;
       parts += Object.keys(s.parts).length;
+      // a part that holds no range of any file (core-2 keeps errors.ts and time.ts whole) meets no other part at a cut
+      rangeless += Object.keys(s.parts).filter((leg) => ![...selected(ENGINE, resolveGroup(leg)).values()].some((sel) => sel !== "all")).length;
     }
     expect(parts, "parts checked").toBeGreaterThan(Object.keys(MEASURED.split).length);
-    expect(boundaries, "every part meets the next one of its leg: one boundary fewer than parts, none unaccounted").toBe(parts - Object.keys(MEASURED.split).length);
+    expect(boundaries, "every part that holds a range meets the next one of its leg: one boundary fewer than parts, none unaccounted").toBe(parts - rangeless - Object.keys(MEASURED.split).length);
+    expect(rangeless, "parts with no range: core-2 alone").toBe(1);
     expect(lost, "and the cuts do cost something: a member cut loses its container").toBeGreaterThan(0);
     expect(lostByCuts.length, "what the legs' own cuts lose, as many as the file records").toBe(lost);
     // the list: every container a re-split leg's cuts lose is in it, and what the list holds besides is the OLDER member cuts' (derived: no number typed)
@@ -528,7 +545,8 @@ describe("every leg is under the 200-minute split line, from what the full run m
           // the job outlasts its dry run and its phase, and by setup and upload only (the first run's legs: 24 to 43 s)
           const around = p.wallSeconds - p.dryRunSeconds - p.phaseSeconds;
           expect(around, `${leg}: setup and upload around the dry run and the phase`).toBeGreaterThan(0);
-          expect(around, `${leg}: setup and upload around the dry run and the phase`).toBeLessThan(SETUP_SECONDS);
+          // (the first run's legs: 24 to 43 s; the cold runs of 2026-12: up to 75 s, so the bound is the measured legs' own, below)
+          expect(around, `${leg}: setup and upload around the dry run and the phase`).toBeLessThan(120);
           measured++;
         } else {
           // a part that has not run (the bootstrap of a new cut): its phase is the pace of the part it was cut from times its mutants (to the second)
@@ -922,7 +940,7 @@ describe("the comments that quote the sizing quote the measured figures (T20-FIX
     [/\(69, about 3 hours each/, "69 legs of about 3 hours each (79 legs of about 1.6 hours since the run was cut again)"],
     [/about 17 hours \(about 25 at 8\)/, "a dispatch of about 17 hours (about 25 at 8): the measured walls give the figures the test below derives"],
     [/about 11 hours/, "an uncapped dispatch of about 11 hours (derived below from the measured walls)"],
-    [/\(69 of them/, "69 legs in a dispatch (81 now)"],
+    [/\(69 of them/, "69 legs in a dispatch (97 now)"],
     [/441 minutes alone/, "cricket's module object as 441 minutes at the retired rate of 77 runner-seconds a mutant"],
     [/\b26 runner-second/, "the local rate of 26 runner-seconds per mutant"],
     [/1,344/, "the 1,344-mutant ceiling that rate gave"],
@@ -971,7 +989,7 @@ describe("the comments that quote the sizing quote the measured figures (T20-FIX
     const hours = (h: number): string => String(Math.round(h * 10) / 10);
     const jobHours = walls.reduce((n, m) => n + m, 0) / 60;
     const figure = { legs: order.length, each: hours(jobHours / order.length), jobHours: String(Math.round(jobHours)), all: hours(fifoHours(walls, ORG_SLOTS)), at12: hours(fifoHours(walls, MEASURED.run.maxParallel)), at8: hours(fifoHours(walls, 8)) };
-    expect(figure.legs, "legs in a dispatch of `all`").toBe(81);
+    expect(figure.legs, "legs in a dispatch of `all`").toBe(97);
     // the figures differ from one another, so a note that quoted one for another would be wrong
     expect(new Set([figure.all, figure.at12, figure.at8]).size, "three different walls").toBe(3);
     const workflow = read(WORKFLOW);

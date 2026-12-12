@@ -27,7 +27,7 @@ name: Stryker mutation
 # leg's timeout is 1.5 x that (min 10, max 300 minutes). The run cancelled three legs at their timeouts and four more took over 200
 # minutes, so those seven were cut again into 17 parts (10 more jobs, cut points in stryker.groups.mjs), and T20
 # step 2b RAN every part (16 to the end; sports-period-9's first part was cancelled at its timeout again and was cut into three, 2 more
-# jobs, and those ran to the end too): every one of the 81 legs is timed from its own job's wall, 1.5 x it, like a leg that was never
+# jobs, and those ran to the end too): every one of the 97 legs is timed from its own job's wall, 1.5 x it, like a leg that was never
 # cut, and a part that has not run yet (the next cut) would be timed from the pace of the part it was cut from, until it has. A leg's Stryker incremental file is cached under a key that carries the
 # fingerprint of its CUT (`matrix.cut`, which stryker-matrix.mjs derives from the leg's STRYKER_GROUPS entry, the anchors of
 # the parts it takes and the files its globs resolve to), so a leg that is cut again never restores the file another cut wrote (T20:
@@ -58,6 +58,8 @@ on:
           - core-1
           - core-2
           - core-3
+          - core-4
+          - core-5
           - modules-1
           - modules-2
           - modules-3
@@ -69,6 +71,7 @@ on:
           - draws-2
           - draws-3
           - draws-4
+          - draws-5
           - sports-cricket-1
           - sports-cricket-2
           - sports-cricket-3
@@ -85,6 +88,8 @@ on:
           - sports-cricket-14
           - sports-cricket-15
           - sports-cricket-16
+          - sports-cricket-17
+          - sports-cricket-18
           - sports-football-1
           - sports-football-2
           - sports-football-3
@@ -94,6 +99,8 @@ on:
           - sports-football-7
           - sports-football-8
           - sports-football-9
+          - sports-football-10
+          - sports-football-11
           - sports-period-1
           - sports-period-2
           - sports-period-3
@@ -108,12 +115,17 @@ on:
           - sports-period-12
           - sports-period-13
           - sports-period-14
+          - sports-period-15
           - sports-setbased-1
           - sports-setbased-2
           - sports-setbased-3
           - sports-setbased-4
           - sports-setbased-5
           - sports-setbased-6
+          - sports-setbased-7
+          - sports-setbased-8
+          - sports-setbased-9
+          - sports-setbased-10
           - sports-nested-1
           - sports-nested-2
           - sports-nested-3
@@ -122,6 +134,8 @@ on:
           - sports-nested-6
           - sports-nested-7
           - sports-nested-8
+          - sports-nested-9
+          - sports-nested-10
           - sports-other-1
           - sports-other-2
           - sports-other-3
@@ -129,6 +143,8 @@ on:
           - sports-other-5
           - sports-other-6
           - sports-other-7
+          - sports-other-8
+          - sports-other-9
           - probe
       incremental:
         description: "restore (default): a single-group dispatch restores the incremental file of an older commit, so its wall time and tested count are WARM and are not a measurement. cold: skip the restore, as the weekly and `all` runs do — the form a re-measure into stryker-measured.json needs"
@@ -292,9 +308,9 @@ jobs:
     # One group's timeout or red dry run must never cancel the others (Task 20 expects a timeout and still needs the
     # other groups' wall times).
     # max-parallel (T20-FIX1, ruling T20-FIX1): the org is on GitHub's Free plan, about 20 concurrent hosted jobs account-wide,
-    # and `group=all` queues one job per leg (81, about 1.4 hours each, 110 job-hours at the measured walls). Uncapped, one dispatch
-    # holds every slot for about 6.7 hours and ci.yml's PR runs (13-16 jobs) and e2e.yml's push fan-out (11 jobs) queue behind it.
-    # At 12 a dispatch leaves 8 slots for CI and takes about 10.3 hours (about 14.1 at 8). A literal on purpose: an input or a variable
+    # and `group=all` queues one job per leg (97, about 1.3 hours each, 127 job-hours at the measured walls). Uncapped, one dispatch
+    # holds every slot for about 7.5 hours and ci.yml's PR runs (13-16 jobs) and e2e.yml's push fan-out (11 jobs) queue behind it.
+    # At 12 a dispatch leaves 8 slots for CI and takes about 11.6 hours (about 17.2 at 8). A literal on purpose: an input or a variable
     # would let a dispatch lift it unseen (test/matrix-workflow.test.ts pins the number; the figures here are
     # derived from stryker-measured.json by test/stryker-sizing.test.ts).
     strategy:

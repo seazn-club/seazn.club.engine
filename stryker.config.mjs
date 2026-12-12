@@ -72,6 +72,7 @@ export default {
   // half of a 16 GB runner. The heap is also what kills a runaway loop, so a larger cap is a slower kill: a runaway allocating
   // loop in a worker thread died in 13.9 s at 1024 MB and 42.3 s at 4096; 2560 lies between, about 28 s if the rise is linear
   // (an interpolation, not a measurement). That is every leg's cap but one: a leg named in STRYKER_HEAP_MB_BY_LEG
-  // (stryker.groups.mjs) gets its own, and only core-2 is (888 mutants by now, out of memory at 2560 and 2730 MB, 4096 there).
+  // (stryker.groups.mjs) gets its own, and none is: core-2 (888 mutants, out of memory at 2560 and 2730 MB, 4096 there) was cut into
+  // three legs of 155 to 442 mutants, which ran to the end at the default.
   testRunnerNodeArgs: [`--max-old-space-size=${group !== undefined && Object.hasOwn(heapByLeg, group) ? heapByLeg[group] : DEFAULT_HEAP_MB}`],
 };
