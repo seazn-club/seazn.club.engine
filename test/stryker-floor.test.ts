@@ -24,35 +24,41 @@ interface Counts { killed?: number; survived?: number; timeout?: number; noCover
 const STATUS_OF: Record<keyof Counts, string> = { killed: "Killed", survived: "Survived", timeout: "Timeout", noCoverage: "NoCoverage", ignored: "Ignored", compileError: "CompileError", runtimeError: "RuntimeError" };
 
 /** The family most verdict tests use: `core`. It is more than one leg since the hosted sizing (T20-PRE: 1,002 mutants, more than a
- *  leg may hold at the measured cost of one mutant), so a report set for it is one report per leg. `one(c)` gives EVERY leg the same counts `c`, each at a
- *  whole file of its own: the family's score is then the ratio `c` alone, and every COUNT is `CORE_LEGS.length` times larger. */
+ *  leg may hold at the measured cost of one mutant), so a report set for it is one report per leg. `one(c)` gives EVERY leg the same counts `c`, each at its own
+ *  place (a whole file, or for core-4 and core-5 its own half of events.ts): the family's score is then the ratio `c` alone, and every COUNT is `CORE_LEGS.length` times larger. */
 const CORE_LEGS = STRYKER_FAMILIES.core;
-/** A whole file each core leg selects, for fixtures only (guarded by the first test below). */
-const CORE_FILES: Record<string, string> = { "core-1": "src/core/clock.ts", "core-2": "src/core/errors.ts", "core-3": "src/core/rng.ts" };
+/** A file each core leg selects, for fixtures only (guarded by the first test below). core-4 and core-5 share events.ts, a range each. */
+const CORE_FILES: Record<string, string> = { "core-1": "src/core/clock.ts", "core-2": "src/core/errors.ts", "core-3": "src/core/rng.ts", "core-4": "src/core/events.ts", "core-5": "src/core/events.ts" };
 const CORE_FILE = "src/core/clock.ts";
 const N = CORE_LEGS.length;
 const fileOf = (leg: string): string => CORE_FILES[leg] ?? "";
+/** The line a core leg's fixture starts at: 1 for a whole file, else the first line of the leg's range. */
+const baseOf = (leg: string): number => placeOf(leg).line;
 
 /** A report with `n` mutants of each status in ONE file; mutant i sits at line `firstLine + i`, column 1, in the order
- *  killed, survived, timeout, noCoverage, ignored, compileError, runtimeError. */
+ *  killed, survived, timeout, noCoverage, ignored, compileError, runtimeError. Past `LINES_A_COLUMN` mutants they start again at
+ *  `firstLine` one column over, so the largest fixture stays inside the shortest leg's range (core-4's half of events.ts). */
 function report(c: Counts, file = CORE_FILE, firstLine = 1): Report {
   const mutants: Report["files"][string]["mutants"] = [];
-  let line = firstLine;
+  const LINES_A_COLUMN = 900;
+  let at = 0;
   for (const k of Object.keys(STATUS_OF) as (keyof Counts)[]) {
     for (let i = 0; i < (c[k] ?? 0); i++) {
-      mutants.push({ id: String(line), mutatorName: "ConditionalExpression", replacement: "true", status: STATUS_OF[k], location: { start: { line, column: 1 }, end: { line, column: 9 } } });
-      line++;
+      const line = firstLine + (at % LINES_A_COLUMN);
+      const column = 1 + Math.floor(at / LINES_A_COLUMN);
+      mutants.push({ id: String(firstLine + at), mutatorName: "ConditionalExpression", replacement: "true", status: STATUS_OF[k], location: { start: { line, column }, end: { line, column: column + 8 } } });
+      at++;
     }
   }
   return { files: { [file]: { mutants } } };
 }
 /** The reports of the family `core`: every leg with the same counts, at its own file (or all at `file`, for the wrong-report tests). */
-const one = (c: Counts, file?: string): LegReports => Object.fromEntries(CORE_LEGS.map((leg) => [leg, report(c, file ?? fileOf(leg))]));
+const one = (c: Counts, file?: string): LegReports => Object.fromEntries(CORE_LEGS.map((leg) => [leg, report(c, file ?? fileOf(leg), baseOf(leg))]));
 const floors = (g: Record<string, number>) => g;
 // Equivalent mutants are identified by `file:line:col mutator → replacement` (written here as literals, never produced by the code under test).
 const EQ = (line: number) => `${CORE_FILE}:${line}:1 ConditionalExpression → true`;
 /** The same equivalent in every core leg's file: a replicated report needs the equivalent replicated for the arithmetic to hold. */
-const EQS = (line: number, mutator = "ConditionalExpression", replacement = "true", column = 1): string[] => CORE_LEGS.map((leg) => `${fileOf(leg)}:${line}:${column} ${mutator} → ${replacement}`);
+const EQS = (line: number, mutator = "ConditionalExpression", replacement = "true", column = 1): string[] => CORE_LEGS.map((leg) => `${fileOf(leg)}:${line + baseOf(leg) - 1}:${column} ${mutator} → ${replacement}`);
 
 /** A file and a line each leg of a family selects, for FIXTURES only (a valid report needs a mutant in the leg's own files and
  *  line ranges): the first file the leg's resolved `mutate` list selects, and the first line of its first range. Every verdict
@@ -94,12 +100,15 @@ function legSet(family: string, per: Record<string, Counts> = {}): LegReports {
 }
 
 describe("the fixtures' premise: core is several legs, and each holds the whole file the fixtures put in it", () => {
-  it("core has more than one leg and the fixture file of each is selected WHOLE by that leg (else `one()` would test a refusal, not a verdict)", () => {
+  it("core has more than one leg and each leg selects its fixture file, whole or by the range the fixture starts in (else `one()` would test a refusal, not a verdict)", () => {
     expect(N, "legs of core").toBeGreaterThan(1);
     expect(Object.keys(CORE_FILES)).toEqual([...CORE_LEGS]);
     let checked = 0;
     for (const leg of CORE_LEGS) {
-      expect(selected(ENGINE, resolveGroup(leg)).get(fileOf(leg)), `${leg} selects ${fileOf(leg)} whole`).toBe("all");
+      const sel = selected(ENGINE, resolveGroup(leg)).get(fileOf(leg));
+      expect(sel, `${leg} selects ${fileOf(leg)}`).toBeDefined();
+      // a range must have room for a whole column of `report`'s mutants
+      if (sel !== undefined && sel !== "all") expect(sel[0]![1] - sel[0]![0], `${leg}: room for a fixture`).toBeGreaterThanOrEqual(900);
       checked++;
     }
     expect(checked).toBe(N);
@@ -259,7 +268,7 @@ describe("a family is the SUM of its legs: one score over all their mutants, jud
     expect(miss.exit).toBe(1);
     if (miss.exit !== 1) throw new Error("unreachable");
     expect(miss.survivors).toHaveLength(19 + extra);
-    expect(new Set(miss.survivors.map((x) => x.split(":")[0])).size, "the survivors name the files of every leg").toBe(DRAWS.length);
+    expect(new Set(miss.survivors.map((x) => x.split(":")[0])).size, "the survivors name the files of every leg").toBe(new Set(DRAWS.map((leg) => placeOf(leg).file)).size);   // draws-4 and draws-5 share swiss.ts
   });
 
   it("setFloor writes the family's summed score, and refuses to lower it", () => {
@@ -918,7 +927,7 @@ describe("the CLI's other modes and its refusals", () => {
   const drawsScore = Math.floor((drawsDetected / drawsTotal) * 1000) / 10;
   const drawsReports = (): Reports => legSet("draws", Object.fromEntries(DRAWS.map((leg, i) => [leg, i === 0 ? { killed: 90, survived: 10 } : i === 1 ? { killed: 1, survived: 9 } : { killed: 1, survived: 1 }])));
   /** Writes every core leg's report again with `c` (a worse run of the same family). */
-  const rewriteCore = (w: { cwd: string; pathOf: (leg: string) => string }, c: Counts) => { for (const leg of CORE_LEGS) writeFileSync(join(w.cwd, w.pathOf(leg)), JSON.stringify(report(c, fileOf(leg)))); };
+  const rewriteCore = (w: { cwd: string; pathOf: (leg: string) => string }, c: Counts) => { for (const leg of CORE_LEGS) writeFileSync(join(w.cwd, w.pathOf(leg)), JSON.stringify(report(c, fileOf(leg), baseOf(leg)))); };
 
   spawnIt(2)("--check: at or above the floor is exit 0 and prints the score; below is exit 1 and lists the survivors", () => {
     const pass = workdir({ floors: { core: 50 }, reports: coreOnly({ killed: 50, survived: 50 }) });
@@ -992,7 +1001,7 @@ describe("the CLI's other modes and its refusals", () => {
   spawnIt(2)("two reports named for one leg are refused (which is the leg's?), and a leg's report of another leg's files is refused with the files it mutated", () => {
     const dup = workdir({ floors: { core: 50 }, reports: coreOnly({ killed: 5 }) });
     mkdirSync(join(dup.cwd, "reports/mutation/old"), { recursive: true });
-    writeFileSync(join(dup.cwd, `reports/mutation/old/${CORE0}.json`), JSON.stringify(report({ killed: 5 }, fileOf(CORE0))));
+    writeFileSync(join(dup.cwd, `reports/mutation/old/${CORE0}.json`), JSON.stringify(report({ killed: 5 }, fileOf(CORE0), baseOf(CORE0))));
     const d = run(dup.cwd, ["--check", "core", dup.dir]);
     expect(d.status).toBe(2);
     expect(d.stderr).toContain(`2 reports named ${CORE0}.json`);

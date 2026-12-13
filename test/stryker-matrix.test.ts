@@ -69,7 +69,7 @@ describe("stryker-matrix.mjs derives one matrix per event (D14)", () => {
   spawnIt(3)("a push (to main: mutation.yml's own filter) runs the probe only, whatever group the (absent) input says, so main keeps a warm probe file", () => {
     expect(groupsOf(real("push", ""))).toEqual(["probe"]);
     expect(groupsOf(real("push", null))).toEqual(["probe"]);
-    expect(groupsOf(real("push", "all"))).toEqual(["probe"]); // a push has no group input; a stray `all` does not widen it to 81 legs
+    expect(groupsOf(real("push", "all"))).toEqual(["probe"]); // a push has no group input; a stray `all` does not widen it to 97 legs
   });
 
   spawnIt(2)("a push plans the probe exactly as a pull request does, cut and timeout included: the key main's run saves under is the one a PR's restore key reaches", () => {
@@ -90,7 +90,7 @@ describe("stryker-matrix.mjs derives one matrix per event (D14)", () => {
   });
 
   spawnIt(2)("the legs and the probe fit GitHub's 256-job matrix limit, and so does every matrix a run prints (T20-FIX1, M6)", () => {
-    // 81 legs and the probe are 82 jobs (T20 step 2 cut seven legs into 17 parts, step 2b one of those parts into three), 3.2x under the limit; a matrix over it is refused by GitHub when the plan job hands it
+    // 97 legs and the probe are 98 jobs (T20 step 2 cut seven legs into 17 parts, step 2b one of those parts into three, the 2026-12 cold runs eleven more), 2.6x under the limit; a matrix over it is refused by GitHub when the plan job hands it
     // over, after the dispatch was chosen and the guard and the plan jobs ran. The limit is GitHub's, typed here from its docs.
     const GITHUB_MATRIX_LIMIT = 256;
     const keys = Object.keys(STRYKER_GROUPS);

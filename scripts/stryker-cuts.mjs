@@ -169,7 +169,9 @@ function membersOf(ts, source, line, node) {
     });
     const last = stmts[stmts.length - 1];
     const returned = last !== undefined && ts.isReturnStatement(last) ? unwrap(ts, last.expression) : undefined;
-    return returned !== undefined && ts.isObjectLiteralExpression(returned) ? [...own, ...run([...returned.properties], ofName)] : own;
+    const ownNames = new Set(own.flatMap((m) => m.names));
+    const retOfName = (n) => (ts.isShorthandPropertyAssignment(n) && ownNames.has(n.name.text) ? [] : ofName(n));
+    return returned !== undefined && ts.isObjectLiteralExpression(returned) ? [...own, ...run([...returned.properties], retOfName)] : own;
   };
   const viaInitializer = (initializer) => (initializer === undefined ? null : membersOf(ts, source, line, unwrap(ts, initializer)));
   if (ts.isClassDeclaration(node) || ts.isClassExpression(node)) return run([...node.members], ofName);

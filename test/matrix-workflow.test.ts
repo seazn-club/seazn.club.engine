@@ -171,9 +171,9 @@ describe("mutation.yml and the runner wiring (review 5: R5-I1, m2, m3; moved her
   });
   it("the mutate job runs at most 12 legs at a time, next to fail-fast: false: the leg fan-out cannot take every hosted slot of the org (T20-FIX1, I1)", () => {
     // Ruling T20-FIX1: the org is on GitHub's Free plan (about 20 concurrent hosted jobs, account-wide), and a `group=all` dispatch
-    // queues one job per leg (81 legs, about 1.4 hours each, since the first full run's slow legs were cut again and every part ran). Without a cap it holds
-    // every slot for about 6.7 hours while ci.yml's PR runs (13-16 jobs) and e2e.yml's push fan-out (11 jobs) wait behind it. The
-    // value is the owner's choice (12): a PR run may partly queue, and a dispatch takes about 10 hours instead of about 14.5 at 8
+    // queues one job per leg (97 legs, about 1.3 hours each, since the first full run's slow legs were cut again and every part ran). Without a cap it holds
+    // every slot for about 7.5 hours while ci.yml's PR runs (13-16 jobs) and e2e.yml's push fan-out (11 jobs) wait behind it. The
+    // value is the owner's choice (12): a PR run may partly queue, and a dispatch takes about 11.6 hours instead of about 17.2 at 8
     // (derived from the measured walls by packages/engine/test/stryker-sizing.test.ts). A literal integer, never an expression:
     // the number is the thing this pin names, and an input or a variable would let a dispatch lift it unseen.
     const strategy = /\n {4}strategy:\n((?: {6}\S.*\n)+)/.exec(`${MJOBS.mutate!}\n`);
@@ -234,7 +234,7 @@ describe("mutation.yml and the runner wiring (review 5: R5-I1, m2, m3; moved her
     const hours = (h: number): string => String(Math.round(h * 10) / 10);
     const jobHours = walls.reduce((n, m) => n + m, 0) / 60;
     const figure = { legs: order.length, each: hours(jobHours / order.length), all: hours(fifoHours(walls, ORG_SLOTS)), at12: hours(fifoHours(walls, measured.run.maxParallel)), at8: hours(fifoHours(walls, 8)) };
-    expect(figure.legs, "legs in a dispatch of `all`").toBe(81);
+    expect(figure.legs, "legs in a dispatch of `all`").toBe(97);
     // the figures differ from one another, so a note that quoted one for another would be wrong
     expect(new Set([figure.all, figure.at12, figure.at8]).size, "three different walls").toBe(3);
     // This file's own text. Its expected phrases below are built from the derived figures, so none of them is a literal in this file that the read could find in itself.
@@ -944,17 +944,24 @@ describe("mutation.yml: the floors job judges each family on all its legs, run t
   const floorStep = stepOf(MJOBS.floors!, "Floor check");
   const floorLine = runLine(MJOBS.floors!, "Floor check");
   const survivorsLine = runLine(MJOBS.mutate!, "Survivors");
-  // two families: `core` is three legs, each (3 killed, 1 survived), so the family is 9 of 12 = 75.0%; `draws` is four, bracket.ts
-  // 3 of 4 and one killed mutant in each of the others, which SUM to 6 of 7 = 85.7% (the mean of the legs' scores is 93.75 and the
-  // weakest leg 75.0, so a floor of 85.7 tells the sum from both)
+  // two families: `core` is five legs, each (3 killed, 1 survived), so the family is 15 of 20 = 75.0%; `draws` is five, bracket.ts
+  // 3 of 4 and one killed mutant in each of the others, which SUM to 7 of 8 = 87.5% (the mean of the legs' scores is 95.0 and the
+  // weakest leg 75.0, so a floor of 87.5 tells the sum from both)
   const CORE = STRYKER_FAMILIES.core;
   const DRAWS = STRYKER_FAMILIES.draws;
-  const CORE_FILES = ["src/core/clock.ts", "src/core/errors.ts", "src/core/rng.ts"];   // a whole file each core leg selects
-  const DRAWS_FILES: Record<string, string> = { "draws-1": "src/scheduling/americano.ts", "draws-2": "src/scheduling/feedgraph.ts", "draws-3": "src/scheduling/bracket.ts", "draws-4": "src/scheduling/swiss.ts" };
+  const CORE_FILES = ["src/core/clock.ts", "src/core/errors.ts", "src/core/rng.ts", "src/core/events.ts", "src/core/events.ts"];   // a file each core leg selects (core-4 and core-5 each a half of events.ts)
+  const DRAWS_FILES: Record<string, string> = { "draws-1": "src/scheduling/americano.ts", "draws-2": "src/scheduling/feedgraph.ts", "draws-3": "src/scheduling/bracket.ts", "draws-4": "src/scheduling/swiss.ts", "draws-5": "src/scheduling/swiss.ts" };
   const LEGS = [...CORE, ...DRAWS].join(",");
+  /** A mutant sits on a line of the leg's own range (the CLI refuses one outside the group's files and line ranges): the first line a leg's range
+   *  selects, so a leg that is the second half of a file (core-5, draws-5) holds its mutants in that half. */
+  const firstLine = (leg: string): number => {
+    const range = resolveGroup(leg).map((e) => /:(\d+)-\d+$/.exec(e)).find((m) => m !== null);
+    return range === undefined || range === null ? 1 : Number(range[1]);
+  };
+  const at = (leg: string, rows: [string, number][]): [string, number][] => rows.map(([status, line]) => [status, line + firstLine(leg) - 1]);
   const ALL: Record<string, { file: string; mutants: [string, number][] }> = {
-    ...Object.fromEntries(CORE.map((leg, i) => [leg, { file: CORE_FILES[i]!, mutants: [["Killed", 1], ["Killed", 2], ["Killed", 3], ["Survived", 4]] as [string, number][] }])),
-    ...Object.fromEntries(DRAWS.map((leg) => [leg, { file: DRAWS_FILES[leg]!, mutants: (leg === "draws-3" ? [["Killed", 1], ["Killed", 2], ["Killed", 3], ["Survived", 4]] : [["Killed", 1]]) as [string, number][] }])),
+    ...Object.fromEntries(CORE.map((leg, i) => [leg, { file: CORE_FILES[i]!, mutants: at(leg, [["Killed", 1], ["Killed", 2], ["Killed", 3], ["Survived", 4]]) }])),
+    ...Object.fromEntries(DRAWS.map((leg) => [leg, { file: DRAWS_FILES[leg]!, mutants: at(leg, leg === "draws-3" ? [["Killed", 1], ["Killed", 2], ["Killed", 3], ["Survived", 4]] : [["Killed", 1]]) }])),
   };
   const only = (legs: readonly string[]) => Object.fromEntries(legs.map((l) => [l, ALL[l]!]));
 
@@ -1024,16 +1031,16 @@ describe("mutation.yml: the floors job judges each family on all its legs, run t
     const r = runBlock(floorLine, { cwd: floorsRepo({}, ALL), env: { LEGS } });
     expect({ status: r.status, stderr: r.stderr }).toEqual({ status: 0, stderr: "" });
     expect(r.stdout.match(/no floor yet: PR-B sets it/g)).toHaveLength(2);
-    expect(r.stdout).toContain("core: score 75.0% (9 of 12 detected");
-    expect(r.stdout).toContain("draws: score 85.7% (6 of 7 detected");   // the SUM of the four legs
+    expect(r.stdout).toContain("core: score 75.0% (15 of 20 detected");
+    expect(r.stdout).toContain("draws: score 87.5% (7 of 8 detected");   // the SUM of the five legs
     expect(r.record).toEqual([`mutation:floor --check-all floors-in --legs ${LEGS} --skip-if-no-floors`]);
   }, spawnBudget(1));
 
   it("once PR-B commits floors: a family with no entry is a failure, met floors pass and a missed one fails", () => {
     expect(runBlock(floorLine, { cwd: floorsRepo({ core: 75 }, ALL), env: { LEGS } }).status, "no entry for draws").toBe(2);
-    expect(runBlock(floorLine, { cwd: floorsRepo({ core: 75, draws: 85.7 }, ALL), env: { LEGS } }).status).toBe(0);                  // 9 of 12 = 75.0, 6 of 7 = 85.7
-    expect(runBlock(floorLine, { cwd: floorsRepo({ core: 75, draws: 85.8 }, ALL), env: { LEGS } }).status).toBe(1);                // one tenth over the sum
-    expect(runBlock(floorLine, { cwd: floorsRepo({ core: 75.1, draws: 85.7 }, ALL), env: { LEGS } }).status).toBe(1);
+    expect(runBlock(floorLine, { cwd: floorsRepo({ core: 75, draws: 87.5 }, ALL), env: { LEGS } }).status).toBe(0);                  // 15 of 20 = 75.0, 7 of 8 = 87.5
+    expect(runBlock(floorLine, { cwd: floorsRepo({ core: 75, draws: 87.6 }, ALL), env: { LEGS } }).status).toBe(1);                // one tenth over the sum
+    expect(runBlock(floorLine, { cwd: floorsRepo({ core: 75.1, draws: 87.5 }, ALL), env: { LEGS } }).status).toBe(1);
   }, spawnBudget(4));
 
   it("a planned leg that left no report is a failure even while no floor exists (a leg that died is never a skip), and the other families are still judged", () => {
@@ -1049,7 +1056,7 @@ describe("mutation.yml: the floors job judges each family on all its legs, run t
     expect({ status: partial.status, stderr: partial.stderr }).toEqual({ status: 0, stderr: "" });
     expect(partial.stdout).toContain(`draws: not judged, only 1 of its ${DRAWS.length} legs were planned`);
     const whole = runBlock(floorLine, { cwd: floorsRepo({ core: 99 }, only(CORE)), env: { LEGS: CORE.join(",") } });
-    expect(whole.status, "core is judged on its three legs, and 75.0 is under 99").toBe(1);
+    expect(whole.status, "core is judged on its five legs, and 75.0 is under 99").toBe(1);
   }, spawnBudget(2));
 
   it("an empty LEGS (the expression evaluating to nothing) is a refusal, never a pass over zero families", () => {

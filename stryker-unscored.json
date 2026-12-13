@@ -9,6 +9,15 @@
     "line": 46
   },
   {
+    "file": "src/scheduling/swiss.ts",
+    "mutator": "BlockStatement",
+    "replacement": "{}",
+    "host": "pairRound",
+    "text": "): SwissPairResult {",
+    "nth": 1,
+    "line": 392
+  },
+  {
     "file": "src/sports/cricket/cricket.ts",
     "mutator": "BlockStatement",
     "replacement": "{}",
@@ -37,6 +46,15 @@
   },
   {
     "file": "src/sports/football/football.ts",
+    "mutator": "BlockStatement",
+    "replacement": "{}",
+    "host": "padSpec",
+    "text": "export function padSpec(cfg: FootballCfg): PadSpec {",
+    "nth": 1,
+    "line": 2564
+  },
+  {
+    "file": "src/sports/football/football.ts",
     "mutator": "ObjectLiteral",
     "replacement": "{}",
     "host": "football",
@@ -52,6 +70,15 @@
     "text": "arbitraryEvent(state, rng: Rng): ModuleEvent<FootballEv> | null {",
     "nth": 1,
     "line": 3002
+  },
+  {
+    "file": "src/sports/nested/kernel.ts",
+    "mutator": "BlockStatement",
+    "replacement": "{}",
+    "host": "nestedPadSpec",
+    "text": "function nestedPadSpec(preset: NestedPreset, cfg: NestedCfg, fidelity: PadSpec[\"fidelity\"]): PadSpec {",
+    "nth": 1,
+    "line": 1862
   },
   {
     "file": "src/sports/nested/kernel.ts",
@@ -91,6 +118,15 @@
   },
   {
     "file": "src/sports/period/kernel.ts",
+    "mutator": "BlockStatement",
+    "replacement": "{}",
+    "host": "makePeriodModule",
+    "text": "const padSpec = (cfg: PeriodCfg): PadSpec => {",
+    "nth": 1,
+    "line": 2195
+  },
+  {
+    "file": "src/sports/period/kernel.ts",
     "mutator": "ObjectLiteral",
     "replacement": "{}",
     "host": "makePeriodModule",
@@ -106,6 +142,15 @@
     "text": "arbitraryEvent(state, rng: Rng): ModuleEvent<PeriodEv> | null {",
     "nth": 1,
     "line": 2898
+  },
+  {
+    "file": "src/sports/setbased/kernel.ts",
+    "mutator": "BlockStatement",
+    "replacement": "{}",
+    "host": "setBasedPadSpec",
+    "text": "function setBasedPadSpec(preset: SetBasedPreset, cfg: SetBasedCfg, fidelity: PadSpec[\"fidelity\"]): PadSpec {",
+    "nth": 1,
+    "line": 1794
   },
   {
     "file": "src/sports/setbased/kernel.ts",
