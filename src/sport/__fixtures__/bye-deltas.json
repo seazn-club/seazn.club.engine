@@ -349,6 +349,146 @@
           }
         }
       ]
+    },
+    "6-a-side": {
+      "home": [
+        {
+          "entrantId": "W",
+          "played": 1,
+          "won": 1,
+          "drawn": 0,
+          "lost": 0,
+          "points": 3,
+          "metrics": {
+            "gf": 0,
+            "ga": 0,
+            "gd": 0,
+            "yellow": 0,
+            "red": 0,
+            "fair_play": 0
+          }
+        },
+        {
+          "entrantId": "__bye__",
+          "played": 1,
+          "won": 0,
+          "drawn": 0,
+          "lost": 1,
+          "points": 0,
+          "metrics": {
+            "gf": 0,
+            "ga": 0,
+            "gd": 0,
+            "yellow": 0,
+            "red": 0,
+            "fair_play": 0
+          }
+        }
+      ],
+      "away": [
+        {
+          "entrantId": "__bye__",
+          "played": 1,
+          "won": 0,
+          "drawn": 0,
+          "lost": 1,
+          "points": 0,
+          "metrics": {
+            "gf": 0,
+            "ga": 0,
+            "gd": 0,
+            "yellow": 0,
+            "red": 0,
+            "fair_play": 0
+          }
+        },
+        {
+          "entrantId": "W",
+          "played": 1,
+          "won": 1,
+          "drawn": 0,
+          "lost": 0,
+          "points": 3,
+          "metrics": {
+            "gf": 0,
+            "ga": 0,
+            "gd": 0,
+            "yellow": 0,
+            "red": 0,
+            "fair_play": 0
+          }
+        }
+      ]
+    },
+    "5-a-side": {
+      "home": [
+        {
+          "entrantId": "W",
+          "played": 1,
+          "won": 1,
+          "drawn": 0,
+          "lost": 0,
+          "points": 3,
+          "metrics": {
+            "gf": 0,
+            "ga": 0,
+            "gd": 0,
+            "yellow": 0,
+            "red": 0,
+            "fair_play": 0
+          }
+        },
+        {
+          "entrantId": "__bye__",
+          "played": 1,
+          "won": 0,
+          "drawn": 0,
+          "lost": 1,
+          "points": 0,
+          "metrics": {
+            "gf": 0,
+            "ga": 0,
+            "gd": 0,
+            "yellow": 0,
+            "red": 0,
+            "fair_play": 0
+          }
+        }
+      ],
+      "away": [
+        {
+          "entrantId": "__bye__",
+          "played": 1,
+          "won": 0,
+          "drawn": 0,
+          "lost": 1,
+          "points": 0,
+          "metrics": {
+            "gf": 0,
+            "ga": 0,
+            "gd": 0,
+            "yellow": 0,
+            "red": 0,
+            "fair_play": 0
+          }
+        },
+        {
+          "entrantId": "W",
+          "played": 1,
+          "won": 1,
+          "drawn": 0,
+          "lost": 0,
+          "points": 3,
+          "metrics": {
+            "gf": 0,
+            "ga": 0,
+            "gd": 0,
+            "yellow": 0,
+            "red": 0,
+            "fair_play": 0
+          }
+        }
+      ]
     }
   },
   "cricket": {

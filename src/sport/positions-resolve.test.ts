@@ -77,6 +77,26 @@ describe("football — a small-sided lineup is smaller than eleven", () => {
     });
   });
 
+  it("5-a-side and 6-a-side field 5 and 6", () => {
+    let checked = 0;
+    for (const [name, size] of [["5-a-side", 5], ["6-a-side", 6]] as const) {
+      const catalog = resolvePositions(football, cfgFor(football.variants[name]));
+      expect(catalog.lineup.size, name).toBe(size);
+      expect(validateLineup(catalog, lineupFromCatalog(catalog, "H")), name).toEqual([]);
+      // One short and one over are both refused.
+      for (const actual of [size - 1, size + 1]) {
+        const other = lineupFromCatalog(resolvePositions(football, cfgFor({ teamSize: actual })), "H");
+        expect(validateLineup(catalog, other), `${name} with ${actual}`).toContainEqual({
+          kind: "starting_size",
+          expected: size,
+          actual,
+        });
+      }
+      checked++;
+    }
+    expect(checked).toBe(2);
+  });
+
   it("leaves the static positions property untouched", () => {
     // Back-compat: apps/web still reads `module.positions` directly.
     expect(football.positions.lineup.size).toBe(11);

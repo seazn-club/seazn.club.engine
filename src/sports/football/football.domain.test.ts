@@ -6,6 +6,7 @@ import { describe, expect, it } from "vitest";
 import { foldMatch, foldMatchWithStoppage, type EventEnvelope } from "../../core/events.ts";
 import { personsAtPosition } from "../../core/lineup.ts";
 import type { Lineup, LineupPair } from "../../core/types.ts";
+import { resolvePositions } from "../../sport/catalog.ts";
 import { aggregatePlayerStats, playerStatsKeyCollisions } from "../../stats/stats.ts";
 import { lineupFromCatalog, makeEnvelope } from "../../testkit/index.ts";
 import { football, type FootballCfg } from "./football.ts";
@@ -127,6 +128,45 @@ describe("substitution rules per variant (Law 3)", () => {
     expect(football.variants["small-sided"]?.rollingSubs).toBe(true);
     expect(football.variants["mini-soccer"]?.rollingSubs).toBe(true);
     expect(football.variants["11-a-side"]?.rollingSubs).toBeUndefined();
+  });
+});
+
+// The 5-a-side and 6-a-side presets: two 20-minute halves, repeat ("flying") substitutions, five or six a side.
+describe("5-a-side and 6-a-side presets", () => {
+  const SIDES = [
+    ["6-a-side", 6],
+    ["5-a-side", 5],
+  ] as const;
+
+  it("are two 20-minute halves with rolling substitutions, and 11-a-side stays the first variant", () => {
+    for (const [name, teamSize] of SIDES) {
+      expect(football.variants[name], name).toEqual({ halfMinutes: 20, halves: 2, rollingSubs: true, teamSize });
+    }
+    expect(Object.keys(football.variants)[0]).toBe("11-a-side");
+  });
+
+  it("both allow rolling substitutions: a player leaves, returns and leaves again", () => {
+    let checked = 0;
+    for (const [name, teamSize] of SIDES) {
+      const cfg = cfgOf(football.variants[name]);
+      // A side of exactly this variant's size plus one named substitute.
+      const side = (entrantId: string): Lineup => {
+        const base = lineupFromCatalog(resolvePositions(football, cfg), entrantId);
+        return { ...base, slots: [...base.slots, { personId: `${entrantId}-b1`, slot: "bench", orderNo: teamSize + 1 }] };
+      };
+      const state = foldMatch(
+        football,
+        cfg,
+        { home: side("H"), away: side("A") },
+        stream(["core.start"], sub("H-p2", "H-b1"), sub("H-b1", "H-p2"), sub("H-p2", "H-b1")),
+        { strictFromSeq: 0 },
+      );
+      expect(state.squads.home.onPitch, name).toHaveLength(teamSize);
+      expect(state.squads.home.onPitch, name).toContain("H-b1");
+      expect(state.squads.home.bench, name).toEqual(["H-p2"]);
+      checked++;
+    }
+    expect(checked).toBe(SIDES.length);
   });
 });
 
