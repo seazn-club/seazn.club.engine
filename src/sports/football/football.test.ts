@@ -447,6 +447,15 @@ conformanceSuite(football, {
 // catalog (`resolvePositions`), which an 11-a-side-sized lineup would fail
 // "accepts the conformance lineups against its own catalog" against.
 conformanceSuite(football, { cfg: football.variants["mini-soccer"], label: "mini-soccer" });
+// 5-a-side and 6-a-side, each against its own catalog for the same reason. `conformanceSuite` reads an undefined cfg as
+// `{}`, so a variant that is missing or renamed would run the default eleven-a-side suite and pass: the presence test
+// below is what keeps these two from being vacuous.
+for (const name of ["6-a-side", "5-a-side"]) {
+  it(`${name} is a declared variant, so the suite below does not fall back to the default config`, () => {
+    expect(football.variants[name]).toBeDefined();
+  });
+  conformanceSuite(football, { cfg: football.variants[name], label: name });
+}
 
 // ---------------------------------------------------------------------------
 // S6/#416 (W5) — padSpec conformance. Football owns goals/cards/subs/period

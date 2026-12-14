@@ -38,7 +38,8 @@ describe("X-SR-6 table kinds get no preset", () => {
 });
 
 /** FB-SO-1: "youth variants 3". `youth` and `mini-soccer` (FA mini-soccer, U7-U10: the youth game by another name - fix
- *  round 1 ruling) are youth formats; `small-sided` (adult 7-a-side and the like) is not, and stays at 5. */
+ *  round 1 ruling) are youth formats; `small-sided` (adult 7-a-side and the like), `6-a-side` and `5-a-side` are not, and
+ *  stay at 5. */
 const YOUTH_VARIANTS = ["youth", "mini-soccer"];
 
 describe("X-SR-6 FB-SO-1 football knockout preset", () => {
@@ -58,7 +59,7 @@ describe("X-SR-6 FB-SO-1 football knockout preset", () => {
   it("a variant with no preset of its own, and a name that is no variant at all, fall back to 5 (a Map lookup, never the prototype chain)", () => {
     let checked = 0;
     const others = Object.keys(football.variants).filter((v) => !YOUTH_VARIANTS.includes(v));
-    expect(others, "small-sided is not a youth format").toContain("small-sided");
+    expect(others, "none of these is a youth format").toEqual(expect.arrayContaining(["small-sided", "6-a-side", "5-a-side"]));
     const notVariants = ["no-such-variant", "constructor", "__proto__", "toString"];
     for (const variant of [...others, ...notVariants])
       for (const kind of BRACKET_KINDS) {

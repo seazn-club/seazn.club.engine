@@ -411,6 +411,9 @@ const RECORDED: Readonly<Record<string, string>> = {
   "football/youth": "76a7580d9a27ae95bd03d3aef215e71f",
   "football/small-sided": "cb105aad462a45c28cab3c37cf75b68e",
   "football/mini-soccer": "206dbe47c5334d2b4f3ff44f69494291",
+  // Declared after 10.0.3: recorded over the same sweep with `tiebreakers.ts` put back to its pre-change text (33cf1bc~1).
+  "football/6-a-side": "f714ee0d646ab70fae3a834e2366ac95",
+  "football/5-a-side": "2eb964f53fc2db8df4a830fa7c2a69c6",
   "cricket/(schema default)": "88d66897a829b8d42c33f80c0a905a9b",
   "cricket/t20": "354628da991a1bcfaa40f6d04451db24",
   "cricket/odi": "b3fe505fc9898148e82640a6a790ed7f",

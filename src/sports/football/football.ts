@@ -2766,9 +2766,9 @@ export function footballNextKicker(kicks: readonly ShootoutKick[]): ShootoutSide
   return expectedKicker(kicks, FOOTBALL_SHOOTOUT_ORDER, SHOOTOUT_ATTEMPTS_DEFAULT);
 }
 /** FB-SO-1 ("youth variants 3") - what a variant changes in the knockout preset, over the base. The youth formats take 3
- *  kicks each: `youth` and `mini-soccer` (FA mini-soccer, U7-U10 - fix round 1 ruling). `small-sided` is not a youth
- *  format and keeps 5. A Map, so a variant name that is no key (or "constructor") falls back to the base instead of
- *  reading the prototype chain; the `null` variant (the division level) is no key either. */
+ *  kicks each: `youth` and `mini-soccer` (FA mini-soccer, U7-U10 - fix round 1 ruling). `small-sided`, `6-a-side` and
+ *  `5-a-side` are not youth formats and keep 5. A Map, so a variant name that is no key (or "constructor") falls back to
+ *  the base instead of reading the prototype chain; the `null` variant (the division level) is no key either. */
 const KO_VARIANT_PRESET: ReadonlyMap<string | null, Pick<FootballCfg, "shootoutAttempts">> = new Map([
   ["youth", { shootoutAttempts: 3 }],
   ["mini-soccer", { shootoutAttempts: 3 }],
@@ -2804,6 +2804,10 @@ export const football: SportModule<FootballCfg, FootballEv, FootballState> = {
     // instead, not a replacement for either. Rolling substitutions, like
     // every other grassroots/youth preset this module declares.
     "mini-soccer": { halfMinutes: 10, halves: 4, rollingSubs: true, teamSize: 7 },
+    // The 6-a-side and 5-a-side codes: `small-sided`'s two 20-minute halves and rolling substitutions, with a smaller
+    // side. Appended last, so `11-a-side` stays the first variant.
+    "6-a-side": { halfMinutes: 20, halves: 2, rollingSubs: true, teamSize: 6 },
+    "5-a-side": { halfMinutes: 20, halves: 2, rollingSubs: true, teamSize: 5 },
   },
   // W2c (spec §4.1 Q5) — the half length may differ per match, and extra time per match only off or shorter (RB2B-3,
   // X-SR-2). Penalties, the squad and the substitution rules per stage; table points and the walkover score are the
