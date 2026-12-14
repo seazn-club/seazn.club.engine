@@ -8,6 +8,7 @@
 import { describe, expect, it } from "vitest";
 import * as padBarrel from "../pad/index.ts";
 import type { AnySportModule } from "../sport/module.ts";
+import { builtinModules } from "../sports/index.ts";
 import { declaredCfgs } from "../testkit/declared-cfgs.ts";
 import { forEachSport } from "../testkit/for-each-sport.ts";
 import { defaultLineupPair, makeEnvelope } from "../testkit/helpers.ts";
@@ -26,10 +27,13 @@ const TERMINAL_PHASES_OF = (key: string): readonly string[] => (key === "cricket
 /** The cfg keys under which a module takes an abandon policy; each value one module accepts is tried. */
 const ABANDON_POLICIES = ["replay", "award", "share", "q4_stands"] as const;
 
-/** Pinned like `PINNED_SKIN_FILES`: re-pin when a sport declares or drops a variant. The cfgs the 11 sports declare (one forfeit
- *  each), and the abandons the sweep takes across them (the cfg as declared, plus each policy its schema re-accepts). */
-const PINNED_DECLARED_CFGS = 43;
-const PINNED_ABANDONS = 71;
+/** The cfgs the 11 sports declare, one forfeit each: counted off each module's own `variants` (plus the bare schema default where
+ *  the schema takes `{}`), not off `declaredCfgs`, so a sweep that skips one reds. */
+const DECLARED_CFGS = builtinModules.reduce((n, m) => n + Object.keys(m.variants).length + (m.configSchema.safeParse({}).success ? 1 : 0), 0);
+/** Pinned like `PINNED_SKIN_FILES`: the abandons the sweep takes across those cfgs (the cfg as declared, plus each policy its
+ *  schema re-accepts). Re-pin when a sport declares or drops a variant or a policy. 77 is 71 plus football's `6-a-side` and
+ *  `5-a-side`, three each (as declared, replay, award). */
+const PINNED_ABANDONS = 77;
 
 const ev = (seq: number, type: string, payload: unknown = {}) => makeEnvelope(seq, { type, payload });
 const codeOf = (f: () => unknown): string | null => {
@@ -148,7 +152,7 @@ describe("X-PH-1: a match's terminal phases are done, final and abandoned (POST_
     expect(finishes).toBe(11);
     expect(finalizes).toBe(11);
     // Exact, so a variant dropped from `declaredCfgs`, or a policy the schema stops accepting, reds here.
-    expect(forfeits, "declared cfgs forfeited").toBe(PINNED_DECLARED_CFGS);
+    expect(forfeits, "declared cfgs forfeited").toBe(DECLARED_CFGS);
     expect(abandons, "abandons taken across them").toBe(PINNED_ABANDONS);
     // Every member of POST_PHASES is reached by at least one sport, and abandoned by ten (all but cricket).
     for (const token of POST_PHASES) {
