@@ -12,15 +12,16 @@
 //    UNDER-served. With `cfg.periodSeconds` the remainder carries into P2.
 //  - BOUNDARY SWEEP. Without a sweep at `period.advance` and at full time, a
 //    penalty whose expiry passed before the whistle survives into the final
-//    state and `strengthOf`/`strengthChip` render a side short-handed at FT —
+//    state and the strength chip (`strengthChipOf`) shows a side short-handed at FT —
 //    every summary and tally over `state.suspensions` then reads wrong.
 //  - THE SWEEP NEVER THROWS `UNKNOWN_PHASE`. cfg is read LIVE from
 //    `division.config` at fold time, so renaming a period after a match was
 //    scored would make a recorded `at.period` unknown; a throwing sweep makes
 //    that fixture permanently unviewable rather than merely stale.
 //  - RELEASE-ON-GOAL is gated on BOTH the goal and the suspension carrying
-//    time. That gate is what keeps the eleven frozen goldens byte-identical:
-//    no recorded stream carries `at`, so nothing releases that did not before.
+//    time. That gate is what keeps the eleven golden streams recorded before
+//    this wave byte-identical: none of them carries `at` (later ones do), so
+//    nothing releases in them that did not before.
 import { describe, expect, it } from "vitest";
 import { z } from "zod";
 import { EngineError } from "../../core/errors.ts";
@@ -294,8 +295,8 @@ describe("the whistle sweeps too (period.advance and full time)", () => {
 
   it("but an UNSTAMPED suspension still stands at full time, exactly as before", () => {
     // The end-of-match sweep drops TIMED suspensions only. A card with no stamp
-    // has no expiry to have run out, and every one of the eleven frozen goldens
-    // is made of exactly those — sweeping them would not be additive.
+    // has no expiry to have run out, and the eleven golden streams recorded
+    // before game time hold only those — sweeping them would not be additive.
     const state = foldIce([
       start,
       iceAdvance("P2"),
@@ -410,7 +411,7 @@ describe("release-on-goal — the IIHF powerplay rule (§3.4)", () => {
   });
 
   it("releases the minor with the LEAST TIME REMAINING, not the first one pushed", () => {
-    // IIHF Rule 20.4 terminates the penalty closest to expiry. Push order is
+    // IIHF Rule 16.2 ends the minor with the least time on the clock. Push order is
     // start order, and start order is not remaining order the moment an umpire
     // awards a duration other than the class nominal: a 5:00 minor at 100
     // expires at 400, a 2:00 minor at 200 expires at 320.
@@ -436,18 +437,20 @@ describe("release-on-goal — the IIHF powerplay rule (§3.4)", () => {
     expect(state.suspensions[0]?.startedAt).toEqual(at("P1", 220));
   });
 
-  it("a double minor is not eligible, so a goal releases the plain minor beside it", () => {
-    // The DEFERRED half of Rule 20.4, pinned so the dossier row is not a claim:
-    // splitting a double minor needs its own state, so the class opts out of
-    // release entirely and the goal reaches past it to the ordinary minor.
+  it("IH-SU-1 a goal in a double minor's first minor starts its second and leaves the plain minor beside it", () => {
+    // IIHF Appendix IV Table 14, C4: the minor with the least time on the clock ends, and for a double minor that is the one being
+    // served. At 200 its first minor has 20 s left (100 + 120) against the plain minor's 70 (150 + 120), so the second minor starts at
+    // 200 and runs to 320.
     const state = foldIce([
       start,
       iceCard(IA, "double_minor", { at: at("P1", 100) }),
       iceCard(IA, "minor", { at: at("P1", 150) }),
       iceGoal(IH, { at: at("P1", 200) }),
     ]);
-    expect(state.suspensions.length).toBe(1);
-    expect(state.suspensions[0]?.classKey).toBe("double_minor");
+    expect(state.suspensions.map((s) => [s.classKey, s.expiresAt])).toEqual([
+      ["double_minor", at("P1", 320)],
+      ["minor", at("P1", 270)],
+    ]);
   });
 
   it("does not release a suspension stamped at the very same instant as the goal", () => {
@@ -485,6 +488,10 @@ describe("an explicit release the fold already swept is a no-op, not a rejection
     type: "icehockey.suspension.end",
     payload: { by: IA, class: "minor", ...extra },
   });
+  // The last event as the scorer sends it, on top of what is stored. A refusal is a claim about the write path: on replay a release of a class
+  // a goal can end is a no-op (IH-SU-1, icehockey/goal-ends-penalty-replay.test.ts), so that a match scored under an older rule still opens.
+  const writeIce = (events: ModuleEvent[]): PeriodState =>
+    foldMatch(icehockey, iceCfg(), iceLineups, envelopes(events), { strictFromSeq: events.length - 1 });
 
   it("accepts a release stamped AFTER an earlier event already swept the suspension", () => {
     // The whole premise of lazy expiry is that the pad and the fold disagree
@@ -499,10 +506,10 @@ describe("an explicit release the fold already swept is a no-op, not a rejection
     expect(state.suspensions).toEqual([]);
   });
 
-  it("still REFUSES a release naming a suspension that was never awarded", () => {
+  it("still REFUSES, as a new event, a release naming a suspension that was never awarded", () => {
     let caught: unknown;
     try {
-      foldIce([start, iceGoal(IH, { at: at("P1", 100) }), end({ at: at("P1", 200) })]);
+      writeIce([start, iceGoal(IH, { at: at("P1", 100) }), end({ at: at("P1", 200) })]);
       expect.unreachable("a release with nothing behind it must be refused");
     } catch (err) {
       caught = err;
@@ -510,16 +517,16 @@ describe("an explicit release the fold already swept is a no-op, not a rejection
     expect(EngineError.is(caught, "INVALID_EVENT")).toBe(true);
   });
 
-  it("still REFUSES a release stamped BEFORE the derived expiry", () => {
+  it("still REFUSES, as a new event, a release stamped BEFORE the derived expiry", () => {
     // The suspension went early, on a powerplay goal at 150, and it had until
     // 220 to run. A release at 160 is a contradictory record, not a fold the
     // scorer got ahead of, so it keeps its rejection.
     let caught: unknown;
     try {
-      foldIce([
+      writeIce([
         start,
         iceCard(IA, "minor", { at: at("P1", 100) }), // expires 220
-        iceGoal(IH, { at: at("P1", 150) }), // releases it under Rule 20.4
+        iceGoal(IH, { at: at("P1", 150) }), // ends it under Rule 16.2
         end({ at: at("P1", 160) }),
       ]);
       expect.unreachable("a release before the derived expiry must be refused");
@@ -529,10 +536,10 @@ describe("an explicit release the fold already swept is a no-op, not a rejection
     expect(EngineError.is(caught, "INVALID_EVENT")).toBe(true);
   });
 
-  it("still REFUSES an UNSTAMPED release once the suspension is gone", () => {
+  it("still REFUSES, as a new event, an UNSTAMPED release once the suspension is gone", () => {
     let caught: unknown;
     try {
-      foldIce([
+      writeIce([
         start,
         iceCard(IA, "minor", { at: at("P1", 100) }),
         iceGoal(IA, { at: at("P1", 300) }),

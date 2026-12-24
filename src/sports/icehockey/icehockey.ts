@@ -289,6 +289,9 @@ export const icehockey = withPeriodNaturalBreaks(makePeriodModule({
   // nobody gains, so `hockey` leaves the flag off even though its `fih-detail`
   // config declares `skaters`.
   overtimeSkaterAdvantage: true,
+  // IIHF Rule 18.1 and Appendix IV Table 14 (IH-SU-1) — a double minor is two minors served in a row: a goal ends the one
+  // being served, and the second starts at that moment.
+  twoMinorClasses: ["double_minor"],
   playerStats,
   // SPEC-1 — IIHF penalty classes the discipline rules editor may ban on
   // (default policy is dismissal-only: match/game misconduct → 1 match).

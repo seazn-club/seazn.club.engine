@@ -64,9 +64,9 @@ import { playedInStats, type PlayerStatRow, type PlayerStatsModel, type StatsPla
 import type { EntrantModel } from "../../sport/entrant-model.ts";
 import {
   escalationHints,
-  overtimeStrengthChip,
+  overtimeStrengthOf,
   pimOf,
-  strengthChip,
+  strengthOf,
   type ActiveSuspension,
   type CardRecordEntry,
   type SuspensionClass,
@@ -614,7 +614,7 @@ export interface PeriodState {
   goals: { home: number; away: number }; // regulation + OT (shootout excluded)
   periods: PeriodScore[]; // per-phase breakdown in play order
   suspensions: ActiveSuspension[]; // currently running
-  cardLog: CardRecordEntry[]; // every suspension.start, immutable
+  cardLog: CardRecordEntry[]; // every suspension.start; only a split double minor's `expiresAt` ever moves (`releaseForGoal`)
   kindCounts: { home: Record<string, number>; away: Record<string, number> };
   shootout: { kicks: ShootoutKick[] } | null;
   outcome: MatchOutcome | null;
@@ -1013,8 +1013,8 @@ function sweepExpired(state: PeriodState, now: GameTime): PeriodState {
  * being left is over, whether or not another stamped event ever arrived.
  *
  * Without this, a penalty that expired late in a period with nothing stamped
- * after it survives into the FINAL state, and `strengthOf` / `strengthChip`
- * then render a side short-handed at full time. Every summary and every tally
+ * after it survives into the FINAL state, and the strength chip (`skatersOf`)
+ * then renders a side short-handed at full time. Every summary and every tally
  * over `state.suspensions` would read wrong, systematically and silently.
  *
  * Ordered by phase index rather than by `compareGameTime`, because "the end of
@@ -1050,8 +1050,9 @@ function sweepThroughPhase(state: PeriodState, leaving: string): PeriodState {
  * TIMED only, and that is what keeps this additive: a suspension with no
  * `expiresAt` was never given a duration to run out (an unstamped card, or a
  * rest-of-match class like an FIH red, which is right to keep the team short to
- * the final whistle). Every one of the eleven frozen goldens is made entirely
- * of unstamped suspensions, so none of them can be touched by this.
+ * the final whistle). The eleven golden streams recorded before game time (W4a)
+ * hold unstamped suspensions only, so none of them moved; later streams do hold
+ * stamped ones.
  */
 function sweepEndOfMatch(state: PeriodState): PeriodState {
   if (state.suspensions.length === 0) return state;
@@ -1060,56 +1061,172 @@ function sweepEndOfMatch(state: PeriodState): PeriodState {
 }
 
 /**
- * RELEASE-ON-GOAL (§3.4) — the IIHF powerplay rule. A goal releases the
- * earliest-started running suspension of the CONCEDING side whose class carries
- * `releaseOnGoal` and which leaves the team short.
+ * The overtime complement while strength is side-relative, or null where the base/min rule stands. All of these, and each
+ * is load-bearing:
  *
- * Gated on the suspension carrying `startedAt`, and called only when the goal
- * itself carries `at`. Both halves of that gate are what keep the eleven frozen
- * goldens byte-identical: no recorded stream carries a stamp, so no recorded
- * goal releases anything it did not release before this wave.
- *
- * WHICH ONE. Rule 20.4 terminates the penalty with the LEAST TIME REMAINING,
- * which is not push order: push order is START order, and the two diverge the
- * moment an umpire awards a duration other than the class nominal (a 5:00
- * minor at 100 still has 150 s to run when a 2:00 minor at 200 has 70). So the
- * earliest `expiresAt` wins, and push order is only the tie-break. A
- * suspension whose expiry cannot be ordered against this cfg sorts last.
- *
- * NOT ONE STAMPED AT THE GOAL'S OWN INSTANT. §3.3 declares equal `at` normal —
- * two things at one whistle — and a suspension that began at the very instant
- * of the goal has served none of it. Without the carve-out the fold depended on
- * the order of two events inside an equal-`at` group: card-then-goal released
- * it, goal-then-card did not, for the same two recorded facts.
+ * 1. `preset.overtimeSkaterAdvantage` — the SPORT opts in. FIH cards reduce the offender and nobody gains.
+ * 2. `inOvertime(state)` — regulation, the shoot-out and `done` are untouched, and no recorded stream ends in overtime
+ *    with a penalty running: in the golden only per-step summary digests hold an overtime count.
+ * 3. `cfg.overtime.skaters` is DECLARED. Only the sudden-death branch carries it, and it has no default: without a number
+ *    there is nothing to be side-relative about. The flag cannot invent a complement, and cfg is read live at fold time —
+ *    deriving one would let a later config edit change what an already-scored fixture displays.
  */
-function releaseForGoal(state: PeriodState, conceding: Side, at: GameTime): PeriodState {
-  const suspensions = state.cfg.suspensions;
-  if (suspensions === null) return state;
+function overtimeSkaters(state: PeriodState, preset: PeriodPreset): number | null {
+  const ot = state.cfg.overtime;
+  if (preset.overtimeSkaterAdvantage !== true || !inOvertime(state)) return null;
+  return ot !== null && ot.kind === "sudden_death" ? (ot.skaters ?? null) : null;
+}
+
+/**
+ * Skaters on the ice for one side: base less the penalties in `running`, never under the floor, or overtime's own count
+ * (`overtimeStrengthOf` holds that arithmetic). One count, asked of two lists: the strength chip counts the whole box, and
+ * `releaseForGoal` only the penalties on the clock (`onTheClock`).
+ */
+function skatersOf(state: PeriodState, side: Side, preset: PeriodPreset, running: readonly ActiveSuspension[]): number {
+  const { base, min } = state.cfg.strength;
+  const skaters = overtimeSkaters(state, preset);
+  return skaters === null ? strengthOf(running, side, base, min) : overtimeStrengthOf(running, side, skaters, base);
+}
+
+/**
+ * The penalties on the clock when a goal is scored at `at`: the only ones that make a side short-handed for IIHF Rule 16.2,
+ * and the only ones a goal can end. A penalty that leaves the team at full strength (a misconduct) is never on it, and two
+ * kinds that do not are left off it:
+ *
+ * COINCIDENTAL ONES (Rules 19.1, 19.2 and 19.4). Penalties of equal length, one a side, at one stoppage cancel: both sides
+ * substitute at once, and both players serve their time in full. One stoppage is one time on the match clock, so the fold
+ * knows them by their start stamp, and by an equal end: 19.4 cancels minors and bench minors alike, so the length has to
+ * match and not the class. Without this the floor (`strength.min`) hides a real power play behind two such pairs. They
+ * pair off in the order entered; which of one side's equal penalties cancels is the captain's choice in the book. A double
+ * minor against a minor does not cancel here, where the book cancels one half of it (Table 14 G15), and neither do
+ * penalties with no stamp.
+ *
+ * ONES ENTERED AT THE GOAL'S OWN TIME. §3.3 declares equal `at` normal, two things at one whistle: the penalty was called as
+ * the goal was scored (S* in Table 14) and had served none of its time. Leaving it out of the count as well as out of reach
+ * is what makes the fold the same whichever of the two events comes first.
+ */
+function onTheClock(state: PeriodState, at: GameTime): ActiveSuspension[] {
   const order = playPhases(state.cfg);
-  const eligible = state.suspensions
-    .map((s, index) => ({ s, index }))
-    .filter(
-      ({ s }) =>
-        s.side === conceding &&
+  const clock: ActiveSuspension[] = [];
+  for (const s of state.suspensions) {
+    if (!s.teamShort || (s.startedAt !== undefined && orderable(s.startedAt, at, order) === 0)) continue;
+    const pair = clock.findIndex(
+      (other) =>
+        other.side !== s.side &&
         s.startedAt !== undefined &&
-        s.teamShort &&
-        !s.permanent &&
-        suspensions.classes[s.classKey]?.releaseOnGoal === true &&
-        orderable(s.startedAt, at, order) !== 0,
+        sameInstant(other.startedAt, s.startedAt) &&
+        sameInstant(other.expiresAt, s.expiresAt),
     );
-  const first = eligible[0];
-  if (first === undefined) return state;
+    if (pair < 0) clock.push(s);
+    else clock.splice(pair, 1);
+  }
+  return clock;
+}
+
+/**
+ * What a goal at `at` against the side serving `s` could end: when the minor being served now runs out, and the entry as
+ * it stands once a goal has ended that minor (null: the entry is over). Null when no goal ends it.
+ *
+ * Asked only of a penalty on the clock (`onTheClock`) that carries a start stamp and is not for the rest of the match.
+ *
+ * TWO MINORS IN A ROW (`preset.twoMinorClasses`; IIHF Appendix IV Table 14, A1 and A2). The second is half the class's
+ * own minutes and the first is what was awarded, less that, so a double minor entered as 2 minutes (a goal in the delay,
+ * Rule 18.2) is one plain minor. A goal in the first minor ends that one and starts the second at the goal's time; a goal
+ * in the second ends the entry, also in the very second it begins, when the first has just been served (Table 14 E5 and C8).
+ * A second minor that a GOAL started is not ended by another goal of that same second. Where the two cannot be told apart
+ * (a class with no length, a start in a period this cfg no longer has) nothing ends: a penalty that outlives its time is
+ * visible and correctable.
+ */
+function endedByGoal(
+  cfg: PeriodCfg,
+  s: ActiveSuspension,
+  at: GameTime,
+  twoMinors: boolean,
+): { runsOut: GameTime | undefined; left: ActiveSuspension | null } | null {
+  const cls = cfg.suspensions?.classes[s.classKey];
+  if (cls === undefined || s.startedAt === undefined || s.permanent) return null;
+  const whole = { runsOut: s.expiresAt, left: null };
+  if (!twoMinors) return cls.releaseOnGoal === true ? whole : null;
+  if (cls.minutes === null) return null;
+  const second = cls.minutes / 2;
+  const first = (s.minutes ?? cls.minutes) - second;
+  if (first <= 0) return whole;
+  const between = s.secondFrom ?? expiryOf(cfg, s.startedAt, first, true);
+  const cmp = between === undefined ? null : orderable(at, between, playPhases(cfg));
+  if (cmp === null || (cmp === 0 && s.secondFrom !== undefined)) return null;
+  if (cmp >= 0) return whole;
+  return { runsOut: between, left: { ...s, secondFrom: at, expiresAt: expiryOf(cfg, at, second, true) } };
+}
+
+/**
+ * RELEASE-ON-GOAL (§3.4) — which penalty a goal ends (IIHF Rule 16.2 and Appendix IV Table 14, IH-SU-1). The rule, in one
+ * place.
+ *
+ * ONLY WHEN THE CONCEDING SIDE HAS FEWER SKATERS ON THE ICE, both counts read before anything is released: at equal
+ * strength and when the short-handed side scores, nothing ends. A goal on a penalty shot (`kind` "ps") ends nothing at
+ * any strength. Both questions of the rule, is the side short-handed and is it serving a minor, are asked of the penalties
+ * on the clock (`onTheClock`), so coincidental ones neither count nor end.
+ *
+ * Where it still differs from Table 14: G15 (`onTheClock`), and one player's major and minor entered together, which run at
+ * once here where Rule 20.1 has the major served first (B1, C6, C7, C9, E2, E3, G1; C8 and E5 when the goal falls in the
+ * second that minor begins). `icehockey/goal-ends-penalty.test.ts` plays every example and pins those ten.
+ *
+ * Called only when the goal carries `at`, and it reaches only a penalty that carries `startedAt` (`endedByGoal`). Both
+ * halves of that gate are what keep the eleven golden streams recorded before game time (W4a) byte-identical: none of
+ * them carries a stamp. Later streams do.
+ *
+ * WHICH ONE. The minor with the LEAST TIME REMAINING, which is not push order: push order is START order, and the two
+ * diverge the moment an umpire awards a duration other than the class nominal (a 5:00 minor at 100 still has 150 s to run
+ * when a 2:00 minor at 200 has 70). For a double minor that is the minor being served now, not the four minutes. Push
+ * order is only the tie-break, and a penalty whose end cannot be ordered against this cfg sorts last.
+ *
+ * A double minor that goes on into its second minor takes its new end to its own card-log row as well: `alreadyRunOut`
+ * reconciles a later release against that row. What was awarded, and when, stays as recorded, so the penalty minutes do.
+ */
+function releaseForGoal(
+  state: PeriodState,
+  conceding: Side,
+  at: GameTime,
+  kind: string | undefined,
+  preset: PeriodPreset,
+): PeriodState {
+  if (kind === "ps") return state;
+  const clock = onTheClock(state, at);
+  if (skatersOf(state, conceding, preset, clock) >= skatersOf(state, opponent(conceding), preset, clock)) return state;
+  const order = playPhases(state.cfg);
   const sooner = (a: GameTime | undefined, b: GameTime | undefined): boolean => {
     if (a === undefined) return false;
     if (b === undefined) return true;
     const cmp = orderable(a, b, order);
     return cmp !== null && cmp < 0;
   };
-  let best = first;
-  for (const candidate of eligible.slice(1)) {
-    if (sooner(candidate.s.expiresAt, best.s.expiresAt)) best = candidate;
+  let best: { s: ActiveSuspension; runsOut: GameTime | undefined; left: ActiveSuspension | null } | undefined;
+  for (const s of clock) {
+    if (s.side !== conceding) continue;
+    const ended = endedByGoal(state.cfg, s, at, preset.twoMinorClasses?.includes(s.classKey) === true);
+    if (ended !== null && (best === undefined || sooner(ended.runsOut, best.runsOut))) best = { s, ...ended };
   }
-  return { ...state, suspensions: state.suspensions.filter((_, i) => i !== best.index) };
+  if (best === undefined) return state;
+  const { s: entry, left } = best;
+  if (left === null) return { ...state, suspensions: state.suspensions.filter((s) => s !== entry) };
+  // The entry's own row: two penalties nobody can tell apart differ in the end each has now.
+  const row = state.cardLog.findIndex(
+    (r) =>
+      r.side === entry.side &&
+      r.person === entry.person &&
+      r.classKey === entry.classKey &&
+      sameInstant(r.startedAt, entry.startedAt) &&
+      sameInstant(r.expiresAt, entry.expiresAt),
+  );
+  return {
+    ...state,
+    suspensions: state.suspensions.map((s) => (s === entry ? left : s)),
+    cardLog: state.cardLog.map((r, i) => (i === row ? { ...r, expiresAt: left.expiresAt } : r)),
+  };
+}
+
+function sameInstant(a: GameTime | undefined, b: GameTime | undefined): boolean {
+  return a?.period === b?.period && a?.elapsed === b?.elapsed;
 }
 
 // The one `to` value the next period.advance may carry from this phase; "FT"
@@ -1184,17 +1301,17 @@ function applyGoal(
   state: PeriodState,
   payload: z.infer<typeof PeriodGoal>,
   strict: boolean,
-  kindRequired: boolean,
+  preset: PeriodPreset,
 ): PeriodState {
   if (!periodEventAllowedInPhase("goal", state.phase, state.cfg)) {
     wrongPhase(`goal not allowed in phase "${state.phase}"`, { phase: state.phase });
   }
   const by = sideOf(state, payload.by);
   const kind = payload.kind;
-  // W2d T18 (HK-TB-2, B3) — `kindRequired` is `PeriodPreset.goalKindRequired`, resolved by the caller (the same threading
-  // `applyShot` takes). STRICT ONLY: a recorded untyped goal was legal when it was written, refusing it on replay would
-  // make the fixture unreadable with no event to void, and B3 reads it as a field goal. An own goal is typed (`og`).
-  if (strict && kindRequired && kind === undefined) {
+  // W2d T18 (HK-TB-2, B3) — `PeriodPreset.goalKindRequired`. STRICT ONLY: a recorded untyped goal was legal when it was
+  // written, refusing it on replay would make the fixture unreadable with no event to void, and B3 reads it as a field
+  // goal. An own goal is typed (`og`).
+  if (strict && preset.goalKindRequired === true && kind === undefined) {
     throw new EngineError("GOAL_KIND_REQUIRED", "a goal in this sport must record its type", {
       goalKinds: state.cfg.goalKinds,
     });
@@ -1253,13 +1370,13 @@ function applyGoal(
     };
     next = { ...next, goalLog: [...(next.goalLog ?? []), entry] };
   }
-  // W4a §3.4 — a stamped goal ends the conceding side's earliest releasable
-  // running minor. `credited` is the side that GOT the goal, so the side that
-  // conceded is its opponent — which is NOT `opponent(by)`: for an own goal
+  // W4a §3.4 — a stamped goal may end a minor of the conceding side
+  // (`releaseForGoal` holds the rule). `credited` is the side that GOT the
+  // goal, so the side that conceded is its opponent — which is NOT `opponent(by)`: for an own goal
   // `by` (who struck it) and `credited` (who got it) disagree, and taking the
   // wrong one would release a penalty against the side that just scored.
   if (payload.at !== undefined) {
-    next = releaseForGoal(next, opponent(credited), payload.at);
+    next = releaseForGoal(next, opponent(credited), payload.at, kind, preset);
   }
   // Sudden-death overtime: the first goal ends it (IIHF Rule 84.1).
   if (inOvertime(next) && next.cfg.overtime?.kind === "sudden_death") {
@@ -1378,6 +1495,25 @@ function applySuspensionStart(
   };
 }
 
+/** Does this suspension answer a release's description: its side, and the player and the class where the release names them? */
+function answersRelease(
+  entry: ActiveSuspension | CardRecordEntry,
+  side: Side,
+  payload: z.infer<typeof PeriodSuspensionEnd>,
+): boolean {
+  return (
+    entry.side === side &&
+    (payload.person === undefined || entry.person === payload.person) &&
+    (payload.class === undefined || entry.classKey === payload.class)
+  );
+}
+
+/** Can a goal end a suspension of this class at all (`endedByGoal`)? Read off the class alone, so a card whose class has since left
+ *  the table still answers for the sport's two-minor classes. False for every class of a sport with no such rule (FIH). */
+function goalCanEnd(cfg: PeriodCfg, classKey: string, preset: PeriodPreset): boolean {
+  return preset.twoMinorClasses?.includes(classKey) === true || cfg.suspensions?.classes[classKey]?.releaseOnGoal === true;
+}
+
 /** Did a suspension answering this release's description already run out by
  *  `at`? Read off the card log, which keeps every start with the times it was
  *  stamped with — `state.suspensions` cannot answer it, because the whole
@@ -1392,9 +1528,7 @@ function alreadyRunOut(
   const order = playPhases(state.cfg);
   return state.cardLog.some(
     (entry) =>
-      entry.side === side &&
-      (payload.person === undefined || entry.person === payload.person) &&
-      (payload.class === undefined || entry.classKey === payload.class) &&
+      answersRelease(entry, side, payload) &&
       entry.expiresAt !== undefined &&
       (orderable(entry.expiresAt, at, order) ?? 1) <= 0,
   );
@@ -1403,19 +1537,15 @@ function alreadyRunOut(
 function applySuspensionEnd(
   state: PeriodState,
   payload: z.infer<typeof PeriodSuspensionEnd>,
+  strict: boolean,
+  preset: PeriodPreset,
 ): PeriodState {
   if (state.cfg.suspensions === null) invalid("this sport does not track suspensions");
   if (!periodEventAllowedInPhase("suspension.end", state.phase, state.cfg)) {
     wrongPhase(`suspension release not allowed in phase "${state.phase}"`);
   }
   const side = sideOf(state, payload.by);
-  const index = state.suspensions.findIndex(
-    (s) =>
-      s.side === side &&
-      !s.permanent &&
-      (payload.person === undefined || s.person === payload.person) &&
-      (payload.class === undefined || s.classKey === payload.class),
-  );
+  const index = state.suspensions.findIndex((s) => !s.permanent && answersRelease(s, side, payload));
   if (index < 0) {
     // W4a review — the whole premise of lazy expiry (§3.1) is that the pad and
     // the fold legitimately disagree between an expiry and the next event. A
@@ -1429,9 +1559,26 @@ function applySuspensionEnd(
     // suspension had in fact run out by this stamp. A release of something that
     // never existed, one the fold ended EARLY (a powerplay goal, §3.4) while it
     // still had time to run, or one carrying no stamp to reconcile against, all
-    // keep their rejection — those are contradictory records, not a scorer the
-    // fold got ahead of.
+    // keep their rejection as a new event — those are contradictory records, not
+    // a scorer the fold got ahead of. (A stored one: next paragraph.)
     if (payload.at !== undefined && alreadyRunOut(state, side, payload, payload.at)) return state;
+    // STRICT ONLY (§3.3 seam), IH-SU-1. Which goal ends which penalty changed in engine 13.0.0 (`releaseForGoal`), so in a
+    // match scored before 13.0.0 a goal may by now have ended the penalty its scorer went on to end by hand. That release was
+    // accepted when it was written; refusing it on replay would make the match unreadable with no event to void. A no-op
+    // where the side was given a card it fits and one a goal can end. Not necessarily the same card: an earlier release that
+    // names no class takes the next penalty in the box when a goal has taken the first, and leaves the one after it (a
+    // major, say) nothing to end.
+    //
+    // A release sent as a NEW event is still refused here. An undo is another matter: only the undo itself is new, and every
+    // release before it is replayed. So an undo that takes away the penalty a hand-made release had ended, refused before
+    // 13.0.0, is accepted when the cards that are left meet the condition below, and still refused when they do not.
+    if (
+      !strict &&
+      state.cardLog.some((r) => answersRelease(r, side, payload)) &&
+      state.cardLog.some((r) => r.side === side && goalCanEnd(state.cfg, r.classKey, preset))
+    ) {
+      return state;
+    }
     invalid("no matching running suspension to release", {
       by: payload.by,
       person: payload.person,
@@ -2011,7 +2158,7 @@ export interface PeriodPreset {
   // NHL Rule 84.4 / IIHF Rule 84 — while overtime is running, strength is
   // SIDE-RELATIVE: the penalised team is never reduced below `cfg.overtime
   // .skaters` and the NON-offending team gains a skater instead
-  // (`overtimeStrengthChip`). Outside overtime nothing changes, and a cfg that
+  // (`overtimeStrengthOf`). Outside overtime nothing changes, and a cfg that
   // declares no `skaters` keeps the base/min rule — the flag cannot invent a
   // complement.
   //
@@ -2021,6 +2168,11 @@ export interface PeriodPreset {
   // own `fih-detail` config declares `overtime.skaters: 7`, so the field being
   // present is not evidence the rule applies.
   overtimeSkaterAdvantage?: boolean;
+  // IIHF Appendix IV Table 14 (IH-SU-1) — the suspension classes that are two minors in a row: a goal ends the one being
+  // served, and the second starts when the first ends (`endedByGoal`). Omitted → the sport has none (FIH: no goal ends a
+  // card). A preset fact and not a key of the class table, because every stored division carries its own copy of that
+  // table and would never receive a new key.
+  twoMinorClasses?: readonly string[];
   playerStats?: PlayerStatsModel;
   entrantModel?: EntrantModel;
   // SPEC-1 — the card/penalty classes the discipline rules editor may offer
@@ -2548,42 +2700,25 @@ export function makePeriodModule(
   };
 
   /**
-   * The strength chip, which follows a different rule while overtime runs.
+   * The strength chip: `skatersOf` a side, home first. Null when nobody is short. In regulation that is "both sides at
+   * base"; in a side-relative overtime it is asked of the box instead, because two coincidental penalties leave both sides
+   * at the complement while the scoresheet is very much not at even strength (regulation prints those as `4v4`).
    *
-   * NHL Rule 84.4 / IIHF Rule 84: in 3-on-3 overtime the penalised team is
-   * never reduced below `cfg.overtime.skaters` — the NON-offending team gains a
-   * skater. Side-relative, so coincidental penalties cancel to 3-on-3 rather
-   * than 4-on-4. `overtimeStrengthChip` holds the arithmetic and the reason a
-   * base swap is not merely incomplete but destructive.
+   * It counts the BOX, coincidental penalties included, stamped or not, as it always has (IH-ST-1). Rule 16.2 counts the
+   * ice, where those cancel, and `releaseForGoal` asks `onTheClock` for that. So the chip can read 3v3 (two fights and one
+   * more minor) while a goal ends that minor.
    *
-   * Three gates, all of which must hold, and each closes a different hole:
-   *
-   * 1. `preset.overtimeSkaterAdvantage` — the SPORT opts in. FIH cards reduce
-   *    the offender and nobody gains.
-   * 2. `inOvertime(state)` — regulation, the shoot-out and `done` are untouched,
-   *    so every recorded stream (all of which end `done`) is unmoved.
-   * 3. `cfg.overtime.skaters` is DECLARED. Only the sudden-death branch carries
-   *    it, and it has no default: without a number there is nothing to be
-   *    side-relative about, so the base/min rule stands. The flag cannot invent
-   *    a complement, and cfg is read live at fold time — deriving one would let
-   *    a later config edit change what an already-scored fixture displays.
-   *
-   * Read-side only: nothing here reaches the fold, so no state moves and no
-   * corpus can witness it in either direction (`strength` has exactly this one
-   * production reader).
+   * NHL Rule 84.4 / IIHF Rule 84: in 3-on-3 overtime the penalised team is never reduced below `cfg.overtime.skaters` —
+   * the NON-offending team gains a skater. `overtimeSkaters` says when that rule is on, `overtimeStrengthOf` holds the
+   * arithmetic and the reason a base swap is not merely incomplete but destructive.
    */
   const strengthChipOf = (state: PeriodState): string | null => {
-    const ot = state.cfg.overtime;
-    if (
-      preset.overtimeSkaterAdvantage === true &&
-      inOvertime(state) &&
-      ot !== null &&
-      ot.kind === "sudden_death" &&
-      ot.skaters !== undefined
-    ) {
-      return overtimeStrengthChip(state.suspensions, ot.skaters, state.cfg.strength.base);
-    }
-    return strengthChip(state.suspensions, state.cfg.strength.base, state.cfg.strength.min);
+    const { base } = state.cfg.strength;
+    const home = skatersOf(state, "home", preset, state.suspensions);
+    const away = skatersOf(state, "away", preset, state.suspensions);
+    const nobodyShort =
+      overtimeSkaters(state, preset) === null ? home === base && away === base : !state.suspensions.some((s) => s.teamShort);
+    return nobodyShort ? null : `${home}v${away}`;
   };
 
   /**
@@ -2679,7 +2814,7 @@ export function makePeriodModule(
         if (state.phase !== "pre") wrongPhase("already started");
         return pushPeriod(state, periodLabels(state.cfg)[0] as string);
       case goalType:
-        return applyGoal(state, parsePayload(PeriodGoal, ev.payload, ev.type), strict, goalKindRequired);
+        return applyGoal(state, parsePayload(PeriodGoal, ev.payload, ev.type), strict, preset);
       case advanceType:
         return applyAdvance(state, parsePayload(PeriodAdvance, ev.payload, ev.type), strict);
       case clockType:
@@ -2691,7 +2826,7 @@ export function makePeriodModule(
           strict,
         );
       case suspEndType:
-        return applySuspensionEnd(state, parsePayload(PeriodSuspensionEnd, ev.payload, ev.type));
+        return applySuspensionEnd(state, parsePayload(PeriodSuspensionEnd, ev.payload, ev.type), strict, preset);
       case attemptType:
         return applyShootoutAttempt(
           state,

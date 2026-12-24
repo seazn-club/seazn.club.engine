@@ -3,7 +3,7 @@
 // modules' own declarations:
 //   * FIH Rule 14 — the team plays short on EVERY card; red is permanent. The youth ladder keeps the adult grades and scales
 //     each duration by the youth preset's own period ratio, rounded down (the file's W5 note).
-//   * IIHF Rules 16 and 20.4 — a minor is 2 minutes, the team plays short, and a power-play goal ends it. The recreational
+//   * IIHF Rules 16.1 and 16.2 — a minor is 2 minutes, the team plays short, and a power-play goal ends it. The recreational
 //     ladder is the IIHF ladder's 2-minute classes, unchanged (icehockey/DOMAIN.md: "2 minutes, that's it").
 //   * NHL Rule 84.4 / IIHF Rule 84 — in 3-on-3 overtime the non-offending side GAINS a skater per net penalty, capped at full
 //     strength: strength(X) = min(base, skaters + max(0, short(opponent) − short(X))).
@@ -19,7 +19,6 @@ import { icehockey } from "../icehockey/icehockey.ts";
 import type { PeriodCfg, PeriodState } from "./kernel.ts";
 import {
   escalationHints,
-  overtimeStrengthChip,
   overtimeStrengthOf,
   type ActiveSuspension,
   type CardRecordEntry,
@@ -96,7 +95,7 @@ describe("IIHF ladders (icehockey) — the recreational ladder is the IIHF minor
   const iihf = icehockey.configSchema.parse({});
   const rec = icehockey.configSchema.parse(icehockey.variants.recreational);
 
-  it("the IIHF minors are 2 minutes, team-short and released by a power-play goal (Rules 16, 20.4)", () => {
+  it("the IIHF minors are 2 minutes, team-short and released by a power-play goal (Rules 16.1, 16.2, 17.1)", () => {
     for (const key of ["minor", "bench_minor"]) {
       const cls = classesOf(iihf)[key];
       expect(cls?.minutes, key).toBe(2);
@@ -170,16 +169,25 @@ describe("overtime strength — NHL 84.4 / IIHF 84 (3-on-3, full strength 5)", (
     expect(checked).toBe(table.length);
   });
 
-  it("the chip prints both sides while any team-short penalty runs, and nothing at even strength with none", () => {
-    expect(overtimeStrengthChip([], SKATERS, BASE)).toBeNull();
-    expect(overtimeStrengthChip([misconduct("away")], SKATERS, BASE)).toBeNull();
-    let checked = 0;
+  it("through the fold: the chip prints both sides while any team-short penalty runs, and nothing with none", () => {
+    // Level after P3, so the full-time whistle opens the 3-on-3 overtime the table is about.
+    const cfg = icehockey.configSchema.parse({});
+    expect([cfg.overtime?.kind === "sudden_death" && cfg.overtime.skaters, cfg.strength.base]).toEqual([SKATERS, BASE]);
+    const whistles: ModuleEvent[] = ["P2", "P3", "FT"].map((to) => ({ type: "icehockey.period.advance", payload: { to } }));
+    const chipIn = (active: readonly ActiveSuspension[]): string | null => {
+      const cards: ModuleEvent[] = active.map((s) => ({ type: "icehockey.suspension.start", payload: { by: s.side === "home" ? IH : IA, class: s.classKey } }));
+      const state = foldMatch(icehockey, cfg, iceLineups, envelopes([start, ...whistles, ...cards]));
+      expect(state.phase).toBe("OT");
+      return strengthChipOf(icehockey.summary(state));
+    };
+    expect(chipIn([])).toBeNull();
+    let short = 0;
     for (const [name, active, home, away] of table) {
-      if (!active.some((s) => s.teamShort)) continue;
-      expect(overtimeStrengthChip(active, SKATERS, BASE), name).toBe(`${home}v${away}`);
-      checked++;
+      const anyShort = active.some((s) => s.teamShort);
+      expect(chipIn(active), name).toBe(anyShort ? `${home}v${away}` : null);
+      if (anyShort) short++;
     }
-    expect(checked).toBeGreaterThan(0);
+    expect([short, table.length]).toEqual([6, 7]);
   });
 });
 

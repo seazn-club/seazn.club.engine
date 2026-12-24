@@ -69,7 +69,7 @@ const storyById = (id: string): BranchStory => {
 const byId = (id: string): Case => caseOf(storyById(id));
 
 describe("the branch table", () => {
-  it("names exactly the four opt-in branches W2c raised a major for by hand, then the six arms 16c recorded beside them (the award abandon's expunge and level arms, and the shoot-out's sudden death), then W2e's tennis set tie-break margin (summarised, then played) and the final-set tie-break's, the football and cricket epoch witnesses, then football's extraTimeSubs (F-R3), then the tennis toss's epoch witnesses (S2-7: after the Start, then before it), then W7a's time-called draws and wins (one each per sport with an americano points entry), once each, in this order", () => {
+  it("names exactly the four opt-in branches W2c raised a major for by hand, then the six arms 16c recorded beside them (the award abandon's expunge and level arms, and the shoot-out's sudden death), then W2e's tennis set tie-break margin (summarised, then played) and the final-set tie-break's, the football and cricket epoch witnesses, then football's extraTimeSubs (F-R3), then the tennis toss's epoch witnesses (S2-7: after the Start, then before it), then W7a's time-called draws and wins (one each per sport with an americano points entry), then the ice hockey goal rule's epoch witnesses (IH-SU-1), once each, in this order", () => {
     expect(BRANCH_STORIES.map((s) => s.id)).toEqual([
       "football.shootoutAttempts",
       "hockey.q4_stands",
@@ -100,6 +100,8 @@ describe("the branch table", () => {
       "generic.time_called_win",
       "tabletennis.time_called_win",
       "tennis.time_called_win",
+      "icehockey.goal_at_even_strength",
+      "icehockey.double_minor_first_half",
     ]);
   });
 
@@ -344,6 +346,32 @@ describe("each branch stream takes the branch it is named for (the engine's own 
     const standing = fold(c.module, { ...c.raw, overtime: null, shootout: null }, events);
     expect(standing.state.outcome).toEqual({ kind: "draw" });
     expect(standing.state.replayFlagged).not.toBe(true);
+  });
+
+  // The ice hockey epoch bump to 4 (IH-SU-1). The box after the goal is typed from IIHF Rule 16.2 and Table 14, E1 and A1; an epoch-3 fold ended
+  // the away minor in the first and left the double minor until 420 in the second.
+  it("IH-SU-1 icehockey.goal_at_even_strength: at 4 v 4 the goal ends neither minor; without the scorers' own minor the same goal ends the other side's", () => {
+    const c = byId("icehockey.goal_at_even_strength");
+    const { events } = c.stream;
+    const at = (elapsed: number) => ({ period: "P1", elapsed });
+    const box = (ledger: readonly GoldenEvent[]) =>
+      (fold(c.module, c.raw, ledger).state.suspensions as { side: string; classKey: string; startedAt: unknown }[]).map((s) => [s.side, s.classKey, s.startedAt]);
+    expect(events.map((e) => e.type)).toEqual(["core.start", "icehockey.suspension.start", "icehockey.suspension.start", "icehockey.goal"]);
+    expect(fold(c.module, c.raw, events).state.goals).toEqual({ home: 1, away: 0 });
+    expect(box(events)).toEqual([["away", "minor", at(180)], ["home", "minor", at(210)]]);
+    expect(box(events.filter((_, i) => i !== 2))).toEqual([]);
+  });
+
+  it("IH-SU-1 icehockey.double_minor_first_half: the goal at 270 ends the first minor and the second runs from it to 390, in the box and on the scoresheet; the config is the default class table, stored", () => {
+    const c = byId("icehockey.double_minor_first_half");
+    const at = (elapsed: number) => ({ period: "P1", elapsed });
+    const { state, cfg } = fold(c.module, c.raw, c.stream.events);
+    expect(state.goals).toEqual({ home: 1, away: 0 });
+    expect(state.suspensions).toMatchObject([{ side: "away", classKey: "double_minor", startedAt: at(180), secondFrom: at(270), expiresAt: at(390) }]);
+    expect(state.cardLog).toMatchObject([{ side: "away", classKey: "double_minor", startedAt: at(180), expiresAt: at(390) }]);
+    // four penalty minutes stay on the player who took it
+    expect((JSON.parse(c.stream.playerStats!) as { stats: { pim?: number } }[]).map((row) => row.stats.pim ?? 0)).toContain(4);
+    expect(cfg.suspensions).toEqual((c.module.configSchema.parse({}) as { suspensions: unknown }).suspensions);
   });
 
   it("football.award_draw: an abandon at a level score is a draw on the real score, with no expunge in play", () => {
@@ -637,6 +665,8 @@ describe("each verdict has teeth: the stream passes, its counterfactuals do not"
     "generic.time_called_win": /its config is not timed/,
     "tabletennis.time_called_win": /its config is not timed/,
     "tennis.time_called_win": /its config is not timed/,
+    "icehockey.goal_at_even_strength": /names no penalty class a goal can end/,
+    "icehockey.double_minor_first_half": /names no double minor of its own/,
   };
   const DECIDER_GONE: Record<string, RegExp> = {
     "football.shootoutAttempts": /does not end in a shoot-out win/,
@@ -667,6 +697,8 @@ describe("each verdict has teeth: the stream passes, its counterfactuals do not"
     "generic.time_called_win": /does not end on a core\.time_called/,
     "tabletennis.time_called_win": /does not end on a core\.time_called/,
     "tennis.time_called_win": /does not end on a core\.time_called/,
+    "icehockey.goal_at_even_strength": /does not end on a goal/,
+    "icehockey.double_minor_first_half": /does not end on a goal/,
   };
   /** Counterfactuals every story has: the key gone, and the deciding event (the last one in every story) dropped. */
   const common = (c: Case): Counterfactual[] => [
@@ -903,6 +935,37 @@ describe("each verdict has teeth: the stream passes, its counterfactuals do not"
           // the Time voided: the match is live again, and the ledger ends on the void
           ["the Time voided", { ...c.recorded, events: [...events, { type: "core.void", payload: {}, voids: `e-${events.length - 1}` }] }, /does not end on a core\.time_called/],
         ];
+      case "icehockey.goal_at_even_strength": {
+        const [start, away, home] = events as [GoldenEvent, GoldenEvent, GoldenEvent, GoldenEvent];
+        const withPayload = (e: GoldenEvent, extra: Record<string, unknown>): GoldenEvent => ({ ...e, payload: { ...(e.payload as object), ...extra } });
+        const { at: _stamp, ...untimed } = last.payload as Record<string, unknown>;
+        const notTheStrength = /ends nothing either, so it was not the strength/;
+        return [
+          ["the scorers' own minor dropped", { ...c.recorded, events: [start, away, last] }, /the side that scores serves no penalty/],
+          // a second minor against the side scored on: 4 v 3, and the goal ends one
+          ["a second away minor", { ...c.recorded, events: [start, away, home, withPayload(away, { at: { period: "P1", elapsed: 240 } }), last] }, /the goal changed the box/],
+          // each of these leaves the box alone for a reason of its own, with the scorers' minor or without it
+          ["a goal on a penalty shot", { ...c.recorded, events: [...events.slice(0, -1), withPayload(last, { kind: "ps" })] }, notTheStrength],
+          ["a goal with no time", { ...c.recorded, events: [...events.slice(0, -1), { ...last, payload: untimed }] }, notTheStrength],
+          ["the away penalty a major", { ...c.recorded, events: [start, withPayload(away, { class: "major" }), home, last] }, notTheStrength],
+        ];
+      }
+      case "icehockey.double_minor_first_half": {
+        const [start, double, goal] = events as [GoldenEvent, GoldenEvent, GoldenEvent];
+        const withPayload = (e: GoldenEvent, extra: Record<string, unknown>): GoldenEvent => ({ ...e, payload: { ...(e.payload as object), ...extra } });
+        const notSplit = /no double minor in the box goes on into its second minor/;
+        const { classes } = c.raw.suspensions as { classes: Record<string, object> };
+        return [
+          // a goal in the second minor ends the penalty, and one on a penalty shot ends nothing
+          ["a goal in the second minor", { ...c.recorded, events: [start, double, withPayload(goal, { at: { period: "P1", elapsed: 330 } })] }, notSplit],
+          ["a goal on a penalty shot", { ...c.recorded, events: [start, double, withPayload(goal, { kind: "ps" })] }, notSplit],
+          ["entered as two minutes, one plain minor", { ...c.recorded, events: [start, withPayload(double, { minutes: 2 }), goal] }, notSplit],
+          // split by an earlier goal: the last one, on a penalty shot, splits nothing
+          ["split by the goal before the last", { ...c.recorded, events: [start, double, goal, withPayload(goal, { kind: "ps", at: { period: "P1", elapsed: 300 } })] }, notSplit],
+          // a table that marks the class would leave open whether the flag or the preset split it
+          ["a class table that marks the double minor", { ...c.recorded, raw: { suspensions: { classes: { ...classes, double_minor: { ...classes.double_minor, releaseOnGoal: true } } } } }, /marks it as ended whole by a goal/],
+        ];
+      }
       default:
         throw new Error(`${c.story.id}: no counterfactuals declared for this story`);
     }
