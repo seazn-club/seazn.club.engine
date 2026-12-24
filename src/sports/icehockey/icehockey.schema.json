@@ -1101,6 +1101,15 @@
       "suspensions[].reason": [
         "string"
       ],
+      "suspensions[].secondFrom": [
+        "object"
+      ],
+      "suspensions[].secondFrom.elapsed": [
+        "number"
+      ],
+      "suspensions[].secondFrom.period": [
+        "string"
+      ],
       "suspensions[].servedBy": [
         "string"
       ],
