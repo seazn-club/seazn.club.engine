@@ -93,6 +93,22 @@ describe("FOLD_EPOCH", () => {
     expect(checked, "anti-vacuity: all five sports were checked").toBe(5);
   });
 
+  // IH-SU-1 (ruling 335): which goal ends which penalty. MANUAL like the ones above: the witnesses (golden-branches `icehockey.goal_at_even_strength` and
+  // `icehockey.double_minor_first_half`, storedPenalties#90030-90031) are APPENDED streams, which owe no bump. MAIN is icehockey's value on the main this
+  // change branched from. Field hockey shares the kernel and folds as before, so it owes nothing: hockey/goal-ends-nothing.test.ts holds that.
+  const IH_SU_1_MANUAL_MAJOR = { icehockey: 3 } as const;
+  it("IH-SU-1 ice hockey's manual MAJOR stays raised: icehockey is at least its origin/main value + 1 (a goal ends a penalty by the strength on the ice, a double minor one minor at a time)", () => {
+    const registered = builtinModules.map((m) => m.key);
+    let checked = 0;
+    for (const [sport, main] of Object.entries(IH_SU_1_MANUAL_MAJOR)) {
+      expect(registered, `${sport} is a registered sport`).toContain(sport);
+      expect(table[sport], `${sport}: origin/main is at ${main}; IH-SU-1 owes ${main + 1}`).toBeGreaterThanOrEqual(main + 1);
+      expect(foldEpochOf(sport), `${sport} through the accessor the server's gate reads`).toBeGreaterThanOrEqual(main + 1);
+      checked++;
+    }
+    expect(checked, "anti-vacuity: the sport was checked").toBe(1);
+  });
+
   it("answers each registered sport's own entry: a copy of the file with a different number per sport answers each its own", async () => {
     const keys = builtinModules.map((m) => m.key);
     expect(keys.length).toBeGreaterThan(1);
