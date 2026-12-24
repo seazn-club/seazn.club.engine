@@ -1494,6 +1494,25 @@ function applySuspensionStart(
   };
 }
 
+/** Does this suspension answer a release's description: its side, and the player and the class where the release names them? */
+function answersRelease(
+  entry: ActiveSuspension | CardRecordEntry,
+  side: Side,
+  payload: z.infer<typeof PeriodSuspensionEnd>,
+): boolean {
+  return (
+    entry.side === side &&
+    (payload.person === undefined || entry.person === payload.person) &&
+    (payload.class === undefined || entry.classKey === payload.class)
+  );
+}
+
+/** Can a goal end a suspension of this class at all (`endedByGoal`)? Read off the class alone, so a card whose class has since left
+ *  the table still answers for the sport's two-minor classes. False for every class of a sport with no such rule (FIH). */
+function goalCanEnd(cfg: PeriodCfg, classKey: string, preset: PeriodPreset): boolean {
+  return preset.twoMinorClasses?.includes(classKey) === true || cfg.suspensions?.classes[classKey]?.releaseOnGoal === true;
+}
+
 /** Did a suspension answering this release's description already run out by
  *  `at`? Read off the card log, which keeps every start with the times it was
  *  stamped with — `state.suspensions` cannot answer it, because the whole
@@ -1508,9 +1527,7 @@ function alreadyRunOut(
   const order = playPhases(state.cfg);
   return state.cardLog.some(
     (entry) =>
-      entry.side === side &&
-      (payload.person === undefined || entry.person === payload.person) &&
-      (payload.class === undefined || entry.classKey === payload.class) &&
+      answersRelease(entry, side, payload) &&
       entry.expiresAt !== undefined &&
       (orderable(entry.expiresAt, at, order) ?? 1) <= 0,
   );
@@ -1519,19 +1536,15 @@ function alreadyRunOut(
 function applySuspensionEnd(
   state: PeriodState,
   payload: z.infer<typeof PeriodSuspensionEnd>,
+  strict: boolean,
+  preset: PeriodPreset,
 ): PeriodState {
   if (state.cfg.suspensions === null) invalid("this sport does not track suspensions");
   if (!periodEventAllowedInPhase("suspension.end", state.phase, state.cfg)) {
     wrongPhase(`suspension release not allowed in phase "${state.phase}"`);
   }
   const side = sideOf(state, payload.by);
-  const index = state.suspensions.findIndex(
-    (s) =>
-      s.side === side &&
-      !s.permanent &&
-      (payload.person === undefined || s.person === payload.person) &&
-      (payload.class === undefined || s.classKey === payload.class),
-  );
+  const index = state.suspensions.findIndex((s) => !s.permanent && answersRelease(s, side, payload));
   if (index < 0) {
     // W4a review — the whole premise of lazy expiry (§3.1) is that the pad and
     // the fold legitimately disagree between an expiry and the next event. A
@@ -1545,9 +1558,22 @@ function applySuspensionEnd(
     // suspension had in fact run out by this stamp. A release of something that
     // never existed, one the fold ended EARLY (a powerplay goal, §3.4) while it
     // still had time to run, or one carrying no stamp to reconcile against, all
-    // keep their rejection — those are contradictory records, not a scorer the
-    // fold got ahead of.
+    // keep their rejection as a new event — those are contradictory records, not
+    // a scorer the fold got ahead of. (A stored one: next paragraph.)
     if (payload.at !== undefined && alreadyRunOut(state, side, payload, payload.at)) return state;
+    // STRICT ONLY (§3.3 seam), IH-SU-1. Which goal ends which penalty changed on 2026-12-23 (`releaseForGoal`), so in a match
+    // scored before that a goal may by now have ended the penalty its scorer went on to end by hand. That release was
+    // accepted when it was written; refusing it on replay would make the match unreadable with no event to void. A no-op
+    // where the side was given a card it fits and one a goal can end. Not necessarily the same card: an earlier release that
+    // names no class takes the next penalty in the box when a goal has taken the first, and leaves the one after it (a
+    // major, say) nothing to end. The write path refuses it as before.
+    if (
+      !strict &&
+      state.cardLog.some((r) => answersRelease(r, side, payload)) &&
+      state.cardLog.some((r) => r.side === side && goalCanEnd(state.cfg, r.classKey, preset))
+    ) {
+      return state;
+    }
     invalid("no matching running suspension to release", {
       by: payload.by,
       person: payload.person,
@@ -2795,7 +2821,7 @@ export function makePeriodModule(
           strict,
         );
       case suspEndType:
-        return applySuspensionEnd(state, parsePayload(PeriodSuspensionEnd, ev.payload, ev.type));
+        return applySuspensionEnd(state, parsePayload(PeriodSuspensionEnd, ev.payload, ev.type), strict, preset);
       case attemptType:
         return applyShootoutAttempt(
           state,

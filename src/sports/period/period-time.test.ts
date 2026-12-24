@@ -488,6 +488,10 @@ describe("an explicit release the fold already swept is a no-op, not a rejection
     type: "icehockey.suspension.end",
     payload: { by: IA, class: "minor", ...extra },
   });
+  // The last event as the scorer sends it, on top of what is stored. A refusal is a claim about the write path: on replay a release of a class
+  // a goal can end is a no-op (IH-SU-1, icehockey/goal-ends-penalty-replay.test.ts), so that a match scored under an older rule still opens.
+  const writeIce = (events: ModuleEvent[]): PeriodState =>
+    foldMatch(icehockey, iceCfg(), iceLineups, envelopes(events), { strictFromSeq: events.length - 1 });
 
   it("accepts a release stamped AFTER an earlier event already swept the suspension", () => {
     // The whole premise of lazy expiry is that the pad and the fold disagree
@@ -505,7 +509,7 @@ describe("an explicit release the fold already swept is a no-op, not a rejection
   it("still REFUSES a release naming a suspension that was never awarded", () => {
     let caught: unknown;
     try {
-      foldIce([start, iceGoal(IH, { at: at("P1", 100) }), end({ at: at("P1", 200) })]);
+      writeIce([start, iceGoal(IH, { at: at("P1", 100) }), end({ at: at("P1", 200) })]);
       expect.unreachable("a release with nothing behind it must be refused");
     } catch (err) {
       caught = err;
@@ -519,7 +523,7 @@ describe("an explicit release the fold already swept is a no-op, not a rejection
     // scorer got ahead of, so it keeps its rejection.
     let caught: unknown;
     try {
-      foldIce([
+      writeIce([
         start,
         iceCard(IA, "minor", { at: at("P1", 100) }), // expires 220
         iceGoal(IH, { at: at("P1", 150) }), // releases it under Rule 20.4
@@ -535,7 +539,7 @@ describe("an explicit release the fold already swept is a no-op, not a rejection
   it("still REFUSES an UNSTAMPED release once the suspension is gone", () => {
     let caught: unknown;
     try {
-      foldIce([
+      writeIce([
         start,
         iceCard(IA, "minor", { at: at("P1", 100) }),
         iceGoal(IA, { at: at("P1", 300) }),
