@@ -1065,8 +1065,8 @@ function sweepEndOfMatch(state: PeriodState): PeriodState {
  * is load-bearing:
  *
  * 1. `preset.overtimeSkaterAdvantage` — the SPORT opts in. FIH cards reduce the offender and nobody gains.
- * 2. `inOvertime(state)` — regulation, the shoot-out and `done` are untouched, so every recorded stream (all of which end
- *    `done`) is unmoved.
+ * 2. `inOvertime(state)` — regulation, the shoot-out and `done` are untouched, and no recorded stream ends in overtime
+ *    with a penalty running: in the golden only per-step summary digests hold an overtime count.
  * 3. `cfg.overtime.skaters` is DECLARED. Only the sudden-death branch carries it, and it has no default: without a number
  *    there is nothing to be side-relative about. The flag cannot invent a complement, and cfg is read live at fold time —
  *    deriving one would let a later config edit change what an already-scored fixture displays.
@@ -1168,8 +1168,8 @@ function endedByGoal(
  * on the clock (`onTheClock`), so coincidental ones neither count nor end.
  *
  * Where it still differs from Table 14: G15 (`onTheClock`), and one player's major and minor entered together, which run at
- * once here where Rule 20.1 has the major served first (B1, C6, E2, G1; C8 and E5 when the goal falls in the second that
- * minor begins). `icehockey/goal-ends-penalty.test.ts` plays every example and pins those seven.
+ * once here where Rule 20.1 has the major served first (B1, C6, C7, C9, E2, E3, G1; C8 and E5 when the goal falls in the
+ * second that minor begins). `icehockey/goal-ends-penalty.test.ts` plays every example and pins those ten.
  *
  * Called only when the goal carries `at`, and it reaches only a penalty that carries `startedAt` (`endedByGoal`). Both
  * halves of that gate are what keep the eleven golden streams recorded before game time (W4a) byte-identical: none of

@@ -826,7 +826,8 @@ Branch streams carry `seed` in `[BRANCH_SEED_BASE, FLOOR_SEED_STRIDE)` (90001
 and up): above every generator seed, below the floor's stride, so the floor's
 reproduction and keep-rule never count them. They are appended streams, so they
 owe no version bump. They add configs, appended at the end of `configs`; no
-existing stream or config changes. The fourteen stories today: football
+existing stream or config changes. `BRANCH_STORIES` in
+`src/testkit/golden-branches.ts` is the whole list. Its first fourteen: football
 `shootoutAttempts` (and its sudden-death arm), hockey `q4_stands`, carrom and
 generic `share`, the `award` abandon with a withdrawal's expunge for football,
 hockey and ice hockey, football's level (draw) arm, ice hockey's level

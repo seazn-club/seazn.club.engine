@@ -24,7 +24,7 @@ Ice hockey: a goal ends the penalty the rule book says it ends (IH-SU-1; owner r
 - A release sent as a new event for a penalty that is over is refused (`INVALID_EVENT`), as before. If a division runs under an epoch override, an old app may still show a double minor that a goal has ended; when its scorer releases that penalty by hand, the server refuses the release. The penalty is already over, so nothing is lost.
 - One undo that used to be refused is now accepted: taking back a penalty that a hand-made release had ended, when another penalty of that side still fits the release.
 - New optional state field `suspensions[].secondFrom`: when a goal started the second minor of a double minor. It is absent on every other penalty. `icehockey.schema.json` gains it.
-- `overtimeStrengthChip` is gone from `sports/period/suspensions.ts`. It was internal: no package entry exported it.
+- `strengthChip` and `overtimeStrengthChip` are gone from `sports/period/suspensions.ts`. Both were internal: neither could be reached through the package's export map.
 - Golden: two appended ice hockey streams, `storedPenalties#90030` and `storedPenalties#90031`, are the epoch-4 witnesses.
 
 Where the engine still differs from the rule book is listed in `rules/icehockey.md`, row IH-SU-1.

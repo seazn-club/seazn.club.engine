@@ -508,11 +508,13 @@ describe("icehockey cascade — IIHF §220 hand-computed 3-team tie", () => {
 // A SPORT rule, not a kernel one (`PeriodPreset.overtimeSkaterAdvantage`,
 // omitted meaning off): an FIH card REDUCES the offender and nobody gains, so
 // applying this in the shared kernel would invent a rule field hockey does not
-// have. No golden corpus can witness any of this: overtime's count shows only
+// have. The golden corpus is a thin witness of it: overtime's count shows only
 // in the strength chip (`strengthChipOf`, for `summary()`), because its other
 // reader is the goal rule and the first goal of a sudden death ends the match.
-// Every recorded period stream ends `phase: "done"`, so this suite is the only
-// evidence the behaviour exists in either direction.
+// No recorded stream ends in overtime with a penalty running, so the corpus
+// holds that chip only in the per-step summary digests of two ice hockey
+// streams, one double minor each. No recorded overtime has two penalties in it:
+// the rows below are the evidence for those.
 describe("period kernel — overtime strength (NHL 84.4)", () => {
   // 0–0 through regulation, so the FT advance opens sudden-death OT.
   const toOvertime: ModuleEvent[] = [start, iceAdvance("P2"), iceAdvance("P3"), iceAdvance("FT")];

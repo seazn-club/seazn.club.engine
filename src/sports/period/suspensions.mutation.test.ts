@@ -3,7 +3,7 @@
 // modules' own declarations:
 //   * FIH Rule 14 — the team plays short on EVERY card; red is permanent. The youth ladder keeps the adult grades and scales
 //     each duration by the youth preset's own period ratio, rounded down (the file's W5 note).
-//   * IIHF Rules 16 and 20.4 — a minor is 2 minutes, the team plays short, and a power-play goal ends it. The recreational
+//   * IIHF Rules 16.1 and 16.2 — a minor is 2 minutes, the team plays short, and a power-play goal ends it. The recreational
 //     ladder is the IIHF ladder's 2-minute classes, unchanged (icehockey/DOMAIN.md: "2 minutes, that's it").
 //   * NHL Rule 84.4 / IIHF Rule 84 — in 3-on-3 overtime the non-offending side GAINS a skater per net penalty, capped at full
 //     strength: strength(X) = min(base, skaters + max(0, short(opponent) − short(X))).
@@ -95,7 +95,7 @@ describe("IIHF ladders (icehockey) — the recreational ladder is the IIHF minor
   const iihf = icehockey.configSchema.parse({});
   const rec = icehockey.configSchema.parse(icehockey.variants.recreational);
 
-  it("the IIHF minors are 2 minutes, team-short and released by a power-play goal (Rules 16, 20.4)", () => {
+  it("the IIHF minors are 2 minutes, team-short and released by a power-play goal (Rules 16.1, 16.2, 17.1)", () => {
     for (const key of ["minor", "bench_minor"]) {
       const cls = classesOf(iihf)[key];
       expect(cls?.minutes, key).toBe(2);

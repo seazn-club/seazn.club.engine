@@ -17,8 +17,9 @@
 //
 // WHERE THE ENGINE STILL DIFFERS FROM TABLE 14, each pinned under "limit" below with the book's own answer beside it:
 //   * G15: a double minor against a minor at one stoppage. The book cancels one half of the double minor; the engine cancels only whole penalties.
-//   * B1, C6, E2, G1: one player with a major and a minor serves the major first (20.1). Entered together, the engine runs both from the start and
-//     counts him twice. Entered as the major, and the minor when it begins, all four are right, and so are B2, C7, C9 and E3.
+//   * B1, C6, E2, G1, and C7, C9, E3: one player with a major and a minor serves the major first (20.1). Entered together, the engine runs both
+//     from the start. In the first four it counts him twice; in the other three his minor is over at 5:00, where the book starts it at 8:00.
+//     Entered as the major, and the minor when it begins, all seven are right, and so is B2.
 //   * C8, E5: that same minor, when the goal falls in the very second it begins. A penalty entered at the goal's own time is read as one called
 //     at that whistle (S* in the table), and a goal does not end those.
 // D1 and F13 agree on who returns; the third penalty's own clock (Rule 26.1) is IH-ST-1's.
@@ -156,8 +157,9 @@ const STRENGTH: readonly StrengthRow[] = [
     chip: "3v3",
   },
   {
-    // Two fights: the four majors cancel (19.2) and both sides substitute, so on the ice it is 5 v 4 by the minor. The chip counts the box, 3 v 3.
-    name: "two fights and one minor more",
+    // Two fights: the four majors cancel (19.2) and both sides substitute, so on the ice it is 5 v 4 by the minor. The chip counts the box, 3 v 3:
+    // limit (g) of IH-SU-1 in rules/icehockey.md. Which penalty the goal ends is the book's own answer.
+    name: "limit (g): two fights and one minor more, the chip says 3v3 where the book plays 5 v 4",
     book: "19.2, then 16.2",
     cards: [card("H", "major", 100), card("A", "major", 100), card("H", "major", 100), card("A", "major", 100), minor("A", 130)],
     goal: goal("H", 160),
@@ -616,6 +618,12 @@ const LIMITS: readonly (readonly [example: Example, book: string])[] = [
   [["C6, both entered at 3:00", "3:00 A15 5", "3:00 A15 2", "4:00 A23 2", "4:30 GOAL: A15, A23"], "A15, A15"],
   [["E2, both entered at 3:00", "3:00 A15 5", "3:00 A15 2", "3:30 B12 2", "4:30 GOAL: A15, B12"], "A15, A15, B12"],
   [["G1, both entered at 3:00", "3:00 A15 5", "3:00 A15 2", "3:00 B12 2+2", "4:30 GOAL: A15, B12"], "A15, A15, B12"],
+  // In these three the goal comes after 5:00, when the engine's minor is over. The book starts it at 8:00, when the major is over, so A15 is still
+  // in the box after the goal: "A23 returns" (C7), "No Player returns" (E3), and in C9 "Captain's choice" of two minors that end together: A15 or
+  // A23 stays, and A15 is the one written here.
+  [["C7, both entered at 3:00", "3:00 A15 5", "3:00 A15 2", "7:30 A23 2", "8:30 GOAL: nobody"], "A15"],
+  [["C9, both entered at 3:00", "3:00 A15 5", "3:00 A15 2", "8:00 A23 2", "9:00 GOAL: nobody"], "A15"],
+  [["E3, both entered at 3:00", "3:00 A15 5", "3:00 A15 2", "7:30 B12 2", "8:00 GOAL: B12"], "A15, B12"],
   [["C8", "3:00 A15 5", "6:00 A23 2", "8:00 A15 2", "8:00 GOAL: A15"], "nobody"],
   [["E5", "3:00 A15 5", "6:00 B12 2", "8:00 A15 2", "8:00 GOAL: A15"], "nobody"],
 ];
@@ -691,7 +699,7 @@ it("IH-SU-1 the tables above hold the rows they should", () => {
     doubleMinor: DOUBLE_MINOR.length,
     table14: TABLE_14.length,
     limits: LIMITS.length,
-  }).toEqual({ strength: 28, shared: 5, sameInstant: 3, doubleMinor: 15, table14: 60, limits: 7 });
+  }).toEqual({ strength: 28, shared: 5, sameInstant: 3, doubleMinor: 15, table14: 60, limits: 10 });
   // 2 + 2 + 9 + 4 + 6 + 15 + 15 + 10 examples, A1 to H10: each is in one of the two tables.
   const ids = new Set([...TABLE_14, ...LIMITS.map(([example]) => example)].map(([id]) => id.split(",")[0]));
   const sizes = { A: 2, B: 2, C: 9, D: 4, E: 6, F: 15, G: 15, H: 10 };
