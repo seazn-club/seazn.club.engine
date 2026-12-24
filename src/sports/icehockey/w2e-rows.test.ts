@@ -3,9 +3,13 @@
 // 2026/27: Rules 16.1, 16.2, 17.1, 17.2, 18.2, 19, 20.2 and 26.1; 84.3 is the overtime rule and is not claimed) written into each test as literals -
 // never from the code under test. Both rows are `deviation` rows because of the limits below.
 //
-// Several tests are marked "limit": they pin where the engine does NOT follow the IIHF article (a penalty-shot goal, coincidental minors
-// and a double minor's delayed-penalty goal under Rule 18.2; the delayed clock of a third penalty under Rule 26.1; a goal against a running double minor is an engine limit the rule book does not speak to). They are the engine's behaviour as it is,
-// recorded in the row's text and in a0-findings A0.9, not a ruling that the article is wrong.
+// Two tests are marked "limit": they pin where the engine does NOT follow the IIHF article (a double minor's delayed-penalty goal under Rule
+// 18.2; the delayed clock of a third penalty under Rule 26.1). They are the engine's behaviour as it is, recorded in the row's text and in
+// a0-findings A0.9, not a ruling that the article is wrong.
+//
+// IH-SU-1 since 2026-12-23: a goal ends a minor only when the side scored against is short-handed and never on a penalty shot (Rule 16.2), and
+// it ends a running double minor one minor at a time (Appendix IV Table 14). Those were "limit" tests here until then. They were checked against
+// the 2024/25 edition (2026/27 was not reachable that day); every strength and every double-minor case is in goal-ends-penalty.test.ts.
 //
 // Every fold is PAD-SHAPED (`strictFromSeq: 0`): the write path.
 //
@@ -52,7 +56,7 @@ function codeOf(run: () => unknown): string | null {
 // IH-SU-1 (M17) - a goal releases the conceding side's minor: IIHF Rule 16.2 / 17.2
 // ---------------------------------------------------------------------------------------------------------------------
 
-describe("IH-SU-1 a goal ends the conceding side's running minor or bench minor with the least time left; for an own goal the conceding side is the striker's own", () => {
+describe("IH-SU-1 a goal ends the short-handed conceding side's running minor or bench minor with the least time left; for an own goal the conceding side is the striker's own", () => {
   // IIHF 16.2: if a team is short-handed by a minor or bench minor and the opposing team scores, the first of those penalties terminates
   // automatically - the one with the least time on the clock. 20.2: a major is served in full. Misconducts do not leave the team short.
   const RELEASED = ["minor", "bench_minor"] as const;
@@ -127,7 +131,8 @@ describe("IH-SU-1 a goal ends the conceding side's running minor or bench minor 
   });
 
   it("IH-SU-1 for an own goal the conceding side is the side whose player struck it", () => {
-    // A's player puts the puck into A's own net: H is credited, A conceded, so A's minor ends. H's minor (H did not concede) stays.
+    // A's player puts the puck into A's own net: H is credited and A conceded. With a minor on each side nobody is short-handed (16.2), so
+    // both penalties stay.
     const own = fold(
       cfgOf(),
       start,
@@ -136,8 +141,8 @@ describe("IH-SU-1 a goal ends the conceding side's running minor or bench minor 
       goal(A, { kind: "og", at: at("P1", 200) }),
     );
     expect(own.goals).toEqual({ home: 1, away: 0 });
-    expect(own.suspensions.map((s) => s.side)).toEqual(["home"]);
-    // The mirror image: H's own goal credits A and ends H's minor, not A's.
+    expect(own.suspensions.map((s) => s.side)).toEqual(["away", "home"]);
+    // The mirror image: H's own goal credits A, and again nothing ends.
     const mirror = fold(
       cfgOf(),
       start,
@@ -146,8 +151,8 @@ describe("IH-SU-1 a goal ends the conceding side's running minor or bench minor 
       goal(H, { kind: "og", at: at("P1", 200) }),
     );
     expect(mirror.goals).toEqual({ home: 0, away: 1 });
-    expect(mirror.suspensions.map((s) => s.side)).toEqual(["away"]);
-    // Only the striker's side has a minor: an own goal by the OTHER side's player releases nothing (the striker's opponent did not concede).
+    expect(mirror.suspensions.map((s) => s.side)).toEqual(["away", "home"]);
+    // Only A has a minor, so A is short-handed. H's own goal releases nothing (A did not concede); A's own goal ends A's minor.
     const opponentOnly = fold(cfgOf(), start, card("minor", A, { at: at("P1", 100) }), goal(H, { kind: "og", at: at("P1", 200) }));
     expect(opponentOnly.suspensions.length).toBe(1);
     const strikerOnly = fold(cfgOf(), start, card("minor", A, { at: at("P1", 100) }), goal(A, { kind: "og", at: at("P1", 200) }));
@@ -178,11 +183,11 @@ describe("IH-SU-1 a goal ends the conceding side's running minor or bench minor 
     expect(undone.suspensions.length).toBe(1);
   });
 
-  it("IH-SU-1 limit: a goal on a penalty shot, and a goal while both sides are serving minors, still release (IIHF 16.2 releases in neither case)", () => {
-    // 16.2: "this rule does not apply when a goal is scored on a Penalty Shot"; coincidental minors leave neither side short-handed. The
-    // engine reads the conceding side's running minor and the stamps, nothing else.
+  it("IH-SU-1 a goal on a penalty shot ends nothing, and neither does a goal while both sides are serving minors (IIHF 16.2)", () => {
+    // 16.2: "this rule does not apply when a goal is scored on a Penalty Shot"; coincidental minors leave neither side short-handed.
     const penaltyShot = fold(cfgOf(), start, card("minor", A, { at: at("P1", 100) }), goal(H, { kind: "ps", at: at("P1", 200) }));
-    expect(penaltyShot.suspensions).toEqual([]);
+    expect(penaltyShot.goals).toEqual({ home: 1, away: 0 });
+    expect(penaltyShot.suspensions.map((s) => s.side)).toEqual(["away"]);
     const coincidental = fold(
       cfgOf(),
       start,
@@ -190,17 +195,18 @@ describe("IH-SU-1 a goal ends the conceding side's running minor or bench minor 
       card("minor", H, { at: at("P1", 100) }),
       goal(H, { at: at("P1", 200) }),
     );
-    expect(coincidental.suspensions.map((s) => s.side)).toEqual(["home"]);
+    expect(coincidental.goals).toEqual({ home: 1, away: 0 });
+    expect(coincidental.suspensions.map((s) => s.side)).toEqual(["away", "home"]);
   });
 
-  it("IH-SU-1 limit: a goal while a double minor is running never releases it, and reaches past it to a plain minor beside it", () => {
-    // The running-penalty case. (Rule 18.2 is the DELAY case, next test; this one claims no article for the running double minor: Rule 16.2
-    // names minors and bench minors only.)
+  it("IH-SU-1 a goal while a double minor is running ends its first minor and starts the second, also with a plain minor beside it (IIHF Appendix IV Table 14, A1 and C4)", () => {
+    // The running-penalty case. (Rule 18.2 is the DELAY case, next test.) From 100 the first minor runs to 220. A goal at 200 ends it, and the
+    // second runs from there: 200 + 120 = 320.
     const state = fold(cfgOf(), start, card("double_minor", A, { at: at("P1", 100) }), goal(H, { at: at("P1", 200) }));
-    expect(state.suspensions.map((s) => s.classKey)).toEqual(["double_minor"]);
-    // A plain minor beside it is the one the goal reaches.
+    expect(state.suspensions.map((s) => [s.classKey, s.expiresAt])).toEqual([["double_minor", at("P1", 320)]]);
+    // A plain minor beside it runs to 270 and has 70 s left at the goal, against 20 s of the first minor: the goal does not reach it.
     const beside = fold(cfgOf(), start, card("double_minor", A, { at: at("P1", 100) }), card("minor", A, { at: at("P1", 150) }), goal(H, { at: at("P1", 200) }));
-    expect(beside.suspensions.map((s) => s.classKey)).toEqual(["double_minor"]);
+    expect(beside.suspensions.map((s) => [s.classKey, s.expiresAt])).toEqual([["double_minor", at("P1", 320)], ["minor", at("P1", 270)]]);
   });
 
   it("IH-SU-1 limit: a goal scored during the delay does not wash out one of a double minor's two minors (IIHF 18.2): the full four minutes run from the stamp", () => {

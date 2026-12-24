@@ -436,18 +436,20 @@ describe("release-on-goal — the IIHF powerplay rule (§3.4)", () => {
     expect(state.suspensions[0]?.startedAt).toEqual(at("P1", 220));
   });
 
-  it("a double minor is not eligible, so a goal releases the plain minor beside it", () => {
-    // The DEFERRED half of Rule 20.4, pinned so the dossier row is not a claim:
-    // splitting a double minor needs its own state, so the class opts out of
-    // release entirely and the goal reaches past it to the ordinary minor.
+  it("IH-SU-1 a goal in a double minor's first minor starts its second and leaves the plain minor beside it", () => {
+    // IIHF Appendix IV Table 14, C4: the minor with the least time on the clock ends, and for a double minor that is the one being
+    // served. At 200 its first minor has 20 s left (100 + 120) against the plain minor's 70 (150 + 120), so the second minor starts at
+    // 200 and runs to 320.
     const state = foldIce([
       start,
       iceCard(IA, "double_minor", { at: at("P1", 100) }),
       iceCard(IA, "minor", { at: at("P1", 150) }),
       iceGoal(IH, { at: at("P1", 200) }),
     ]);
-    expect(state.suspensions.length).toBe(1);
-    expect(state.suspensions[0]?.classKey).toBe("double_minor");
+    expect(state.suspensions.map((s) => [s.classKey, s.expiresAt])).toEqual([
+      ["double_minor", at("P1", 320)],
+      ["minor", at("P1", 270)],
+    ]);
   });
 
   it("does not release a suspension stamped at the very same instant as the goal", () => {

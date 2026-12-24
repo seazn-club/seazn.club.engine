@@ -30,11 +30,13 @@ export interface SuspensionClass {
    *  (FIH red). Team-short reds keep the team short to full time. */
   permanent?: boolean;
   /**
-   * W4a (#425) §3.4 — a goal by the opposition ends this suspension early
-   * (IIHF Rule 20.4: a minor terminates when the non-offending team scores).
+   * W4a (#425) §3.4 — a goal by the opposition can end this suspension early
+   * (IIHF Rule 16.2: a minor terminates when the team serving it is scored
+   * against while short-handed; the kernel's `releaseForGoal` holds the rule).
    * IIHF minors and bench minors set it; majors, misconducts and match
    * penalties do not, and no FIH card does — field hockey has no
-   * powerplay-goal release at all.
+   * powerplay-goal release at all. A double minor does not either: it is two
+   * minors in a row, and `PeriodPreset.twoMinorClasses` names it.
    *
    * The release is gated a second time in the fold, on BOTH the goal and the
    * suspension carrying a stamp. That gate — not this flag — is what keeps the
@@ -56,11 +58,12 @@ export interface SuspensionCfg {
 export const ICEHOCKEY_SUSPENSIONS: SuspensionClasses = {
   minor: { minutes: 2, teamShort: true, releaseOnGoal: true },
   bench_minor: { minutes: 2, teamShort: true, releaseOnGoal: true },
-  // NOT releaseOnGoal, deliberately. A double minor's FIRST half terminates on
-  // a goal and the second then starts running — that is two suspensions, not
-  // one shortened by half, and modelling it as a single releasable 4' class
-  // would wipe the remaining 2:00 the offender still owes. Splitting it needs
-  // its own state and is recorded as a deferred dossier row.
+  // NOT releaseOnGoal, deliberately. A goal ends the minor being served and the
+  // second then starts running (IIHF Appendix IV Table 14, A1), so a flag that
+  // ends the whole entry would wipe the 2:00 the offender still owes. The
+  // ice-hockey preset names the class in `twoMinorClasses` instead, which also
+  // reaches the stored divisions that carry their own copy of this table; how
+  // far a goal has moved it is `ActiveSuspension.secondFrom`.
   double_minor: { minutes: 4, teamShort: true },
   major: { minutes: 5, teamShort: true },
   misconduct: { minutes: 10, teamShort: false, pim: 10 },
@@ -97,7 +100,7 @@ export const HOCKEY_YOUTH_SUSPENSIONS: SuspensionClasses = {
 // double_minor (4'), major (5'), misconduct/game_misconduct (parked, not
 // team-short) and match (5', 25 PIM) — the whole ESCALATION ladder a
 // low-stakes rec league has no use for. `releaseOnGoal: true` carries over
-// unchanged: Rule 20.4's early-release-on-a-powerplay-goal is a property of
+// unchanged: Rule 16.2's early-release-on-a-powerplay-goal is a property of
 // the minor itself, not of how strict the competition is.
 export const ICEHOCKEY_RECREATIONAL_SUSPENSIONS: SuspensionClasses = {
   minor: { minutes: 2, teamShort: true, releaseOnGoal: true },
@@ -151,6 +154,13 @@ export interface ActiveSuspension extends SuspensionDetail {
    * facts (§3.1).
    */
   expiresAt?: GameTime;
+  /**
+   * IIHF Appendix IV Table 14 (IH-SU-1) — set when a goal ended the FIRST of two
+   * minors in a row: the second runs from here, and `expiresAt` moves with it.
+   * Absent for every other suspension, and for a double minor no goal has
+   * touched, whose second minor starts when the first has been served.
+   */
+  secondFrom?: GameTime;
 }
 
 export interface CardRecordEntry extends SuspensionDetail {
@@ -165,7 +175,9 @@ export interface CardRecordEntry extends SuspensionDetail {
    * They are also the only record left once the fold sweeps the suspension out
    * of `state.suspensions`, which is what lets a LATER explicit release be
    * reconciled against it rather than refused (kernel `alreadyRunOut`). Absent
-   * for every unstamped card, so a pre-wave card log is byte-identical.
+   * for every unstamped card, so a pre-wave card log is byte-identical. When a
+   * goal ends the first minor of a double minor, `expiresAt` here moves with
+   * the active entry's; nothing else on the row ever changes.
    */
   startedAt?: GameTime;
   expiresAt?: GameTime;
@@ -185,17 +197,6 @@ export function strengthOf(
   min: number,
 ): number {
   return Math.max(min, base - shortCount(active, side));
-}
-
-/** "5v4" / "5v3" / "10v11" — null at equal strength (no chip shown). */
-export function strengthChip(
-  active: readonly ActiveSuspension[],
-  base: number,
-  min: number,
-): string | null {
-  const home = strengthOf(active, "home", base, min);
-  const away = strengthOf(active, "away", base, min);
-  return home === base && away === base ? null : `${home}v${away}`;
 }
 
 /** Running team-short suspensions on one side. */
@@ -220,7 +221,7 @@ function shortCount(active: readonly ActiveSuspension[], side: SuspSide): number
  * Why NOT a base swap, since that is the obvious move and it is destructive:
  * ice hockey declares `strength {base: 5, min: 3}` against `overtime.skaters:
  * 3`, and `strengthOf` floors at `min`, so swapping the base makes base === min,
- * both sides sit at base for any number of penalties, `strengthChip` returns
+ * both sides sit at base for any number of penalties, the strength chip is
  * null and the power-play chip DISAPPEARS in overtime — strictly less than the
  * `5v4` it printed before. Field hockey's `fih-detail` config collides
  * identically (`skaters: 7` against `min: 7`).
@@ -251,10 +252,10 @@ export function overtimeStrengthOf(
 }
 
 /**
- * The overtime counterpart of `strengthChip`.
+ * The strength chip while overtime strength is side-relative.
  *
  * Null when NO team-short suspension is running, which is the same claim
- * `strengthChip` makes with "both sides are at base" — but it cannot be said
+ * regulation makes with "both sides are at base" — but it cannot be said
  * that way here, because two coincidental penalties leave both sides at
  * `skaters` while the scoresheet is very much not at even strength. Hiding that
  * would drop information regulation shows (coincidental minors print `4v4`).
