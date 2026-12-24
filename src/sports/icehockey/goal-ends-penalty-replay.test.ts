@@ -1,4 +1,4 @@
-// IH-SU-1 - matches scored before the rule of goal-ends-penalty.test.ts existed. Until 2026-12-23 a goal never ended a double minor and did end
+// IH-SU-1 - matches scored before the rule of goal-ends-penalty.test.ts existed. Before engine 13.0.0 a goal never ended a double minor and did end
 // a minor at equal strength, on a penalty shot and out of a coincidental pair. A scorer who saw a penalty still in the box ended it by hand. Under
 // the rule a goal may have ended that penalty already, so the hand-made release finds nothing.
 //
@@ -26,8 +26,9 @@ type Clock = number | readonly [period: string, elapsed: number];
 const time = (t: Clock) => (typeof t === "number" ? { period: "P1", elapsed: t } : { period: t[0], elapsed: t[1] });
 const stamp = (t: Clock | null) => (t === null ? {} : { at: time(t) });
 
-type Spec = [type: string, payload?: unknown];
-const stream = (specs: readonly Spec[]): EventEnvelope[] => specs.map(([type, payload], i) => makeEnvelope(i, { type, payload: payload ?? {} }));
+type Spec = [type: string, payload?: unknown, voids?: string];
+const stream = (specs: readonly Spec[]): EventEnvelope[] =>
+  specs.map(([type, payload, voids], i) => makeEnvelope(i, { type, payload: payload ?? {} }, voids));
 const DEFAULT: PeriodCfg = icehockey.configSchema.parse({});
 /** A stored match read back: nothing is new, so nothing is judged as a write. */
 const replay = (specs: readonly Spec[], cfg: PeriodCfg = DEFAULT): PeriodState => foldMatch(icehockey, cfg, lineups, stream(specs));
@@ -166,6 +167,21 @@ describe("IH-SU-1 a match with a penalty ended by hand still opens when a goal h
     expect(state.asOf).toEqual(time(400));
     // The box is empty from 390 on, not from the release.
     expect(replay(events.slice(0, -1)).suspensions).toEqual([]);
+  });
+
+  it("IH-SU-1 an undo that takes away the penalty a release had ended is accepted where an older card fits the release, and refused where none does", () => {
+    // Undo is a void sent as a new event; the release before it is replayed. The minor from 100 ran out at 220 and left the box at 250, so the
+    // release took the one from 300. With that one undone the release has nothing to end, but the scoresheet still holds a minor it fits.
+    const undo: Spec = ["core.void", {}, "e-3"];
+    const recorded = [start, card("A", "minor", 100), timedEvent(250), card("A", "minor", 300), release("A", null, { class: "minor" })];
+    expect(boxOf(replay(recorded.slice(0, -1)))).toEqual([["A", "minor", 300]]);
+    const undone = write([...recorded, undo]);
+    expect(undone.suspensions).toEqual([]);
+    expect(undone.cardLog.map((entry) => entry.startedAt)).toEqual([time(100)]);
+    // The minor from 100 is the other side's here, so no card is left that the release fits.
+    const noneLeft = recorded.map((spec, i): Spec => (i === 1 ? card("H", "minor", 100) : spec));
+    expect(boxOf(write(noneLeft))).toEqual([]);
+    expect(refusalOf(() => write([...noneLeft, undo]))).toBe(`INVALID_EVENT: ${REFUSED}`);
   });
 });
 

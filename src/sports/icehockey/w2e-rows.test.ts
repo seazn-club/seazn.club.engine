@@ -7,7 +7,7 @@
 // 18.2; the delayed clock of a third penalty under Rule 26.1). They are the engine's behaviour as it is, recorded in the row's text and in
 // a0-findings A0.9, not a ruling that the article is wrong.
 //
-// IH-SU-1 since 2026-12-23: a goal ends a minor only when the side scored against is short-handed and never on a penalty shot (Rule 16.2), and
+// IH-SU-1 since engine 13.0.0: a goal ends a minor only when the side scored against is short-handed and never on a penalty shot (Rule 16.2), and
 // it ends a running double minor one minor at a time (Appendix IV Table 14). Those were "limit" tests here until then. They were checked against
 // the 2024/25 edition (2026/27 was not reachable that day); every strength and every double-minor case is in goal-ends-penalty.test.ts.
 //

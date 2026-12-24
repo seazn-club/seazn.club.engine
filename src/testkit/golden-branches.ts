@@ -392,6 +392,52 @@ function reachesTimeCalledWin(r: Recorded): string | null {
   return null;
 }
 
+/** The penalties in the box after `r`'s ledger, as the fold holds them: the text two boxes are compared by. */
+const boxOf = (state: Record<string, unknown>): string => JSON.stringify(state.suspensions ?? []);
+/** The side ("home" or "away") an event names in `by`, or null. */
+const sideNamed = (state: Record<string, unknown>, e: GoldenEvent): string | null =>
+  Object.entries(obj(state.entrants)).find(([, id]) => id === obj(e.payload).by)?.[0] ?? null;
+
+/** icehockey IH-SU-1 (IIHF Rule 16.2; Table 14 E1), the epoch-4 witness: a goal with a minor on each side ends neither. No key of
+ *  the config switches the rule; the one the story names is the division's own class table, which says a goal can end a minor. The
+ *  DIFFERENTIAL is the scorers' penalty: without it the same goal ends the other side's minor, so the penalty was one that goal could
+ *  end (timed, begun before it, not a penalty shot) and it was the equal strength that kept it. An epoch-3 phone ends it. */
+function reachesGoalAtEvenStrength(r: Recorded): string | null {
+  if (!Object.values(obj(obj(obj(r.raw).suspensions).classes)).some((cls) => obj(cls).releaseOnGoal === true)) return "its config names no penalty class a goal can end";
+  const last = lastEvent(r);
+  if (last?.type !== "icehockey.goal") return "the ledger does not end on a goal";
+  const after = replay(r, r.raw);
+  if (typeof after === "string") return after;
+  const before = replay({ ...r, events: r.events.slice(0, -1) }, r.raw);
+  if (typeof before === "string") return before;
+  const scorers = sideNamed(after.state, last);
+  if (!(before.state.suspensions as { side: string }[]).some((s) => s.side === scorers)) return "the side that scores serves no penalty";
+  if (boxOf(before.state) !== boxOf(after.state)) return "the goal changed the box";
+  const alone = r.events.filter((e) => !(e.type === "icehockey.suspension.start" && sideNamed(after.state, e) === scorers));
+  const [aloneBefore, aloneAfter] = [replay({ ...r, events: alone.slice(0, -1) }, r.raw), replay({ ...r, events: alone }, r.raw)];
+  if (typeof aloneBefore === "string" || typeof aloneAfter === "string") return "the ledger does not fold without the scorers' penalties";
+  if (boxOf(aloneBefore.state) === boxOf(aloneAfter.state)) return "without the scorers' penalties the goal ends nothing either, so it was not the strength that decided it";
+  return null;
+}
+
+/** icehockey IH-SU-1 (IIHF Appendix IV Table 14, A1), the epoch-4 witness: a goal in the first minor of a double minor ends that one
+ *  and starts the second at the goal's time. `secondFrom` is the fold's own record of it, and only such a goal writes it: an epoch-3
+ *  phone leaves the penalty its full four minutes. The config's own class table names the double minor without `releaseOnGoal`, as every
+ *  stored division does, so what splits it is the sport's preset. */
+function reachesDoubleMinorFirstHalf(r: Recorded): string | null {
+  const double = obj(obj(obj(r.raw).suspensions).classes).double_minor;
+  if (double === undefined || obj(double).releaseOnGoal !== undefined) return "its config names no double minor of its own, or marks it as ended whole by a goal";
+  const last = lastEvent(r);
+  if (last?.type !== "icehockey.goal") return "the ledger does not end on a goal";
+  const played = replay(r, r.raw);
+  if (typeof played === "string") return played;
+  const at = JSON.stringify(obj(last.payload).at);
+  if (!(played.state.suspensions as { secondFrom?: unknown }[]).some((s) => s.secondFrom !== undefined && JSON.stringify(s.secondFrom) === at)) {
+    return "no double minor in the box goes on into its second minor from the goal";
+  }
+  return null;
+}
+
 // ----------------------------------------------------------------------------------------------------------- builders
 
 interface BuildCtx {
@@ -548,6 +594,33 @@ function timeCalledLevelStory(sport: string, n: number, raw: Record<string, unkn
     what: "a timed americano/mexicano match whose Time, called again after its void, finds the score level: a draw (X-AM-11; X-DR-1 as amended, ruling 312)",
     reached: reachesTimeCalledLevel,
     build: timeCalledLevel,
+  };
+}
+
+/** The class table every ice hockey division stores with its config: the IIHF default written out (the premise test holds it to that). */
+const STORED_PENALTIES = {
+  name: "storedPenalties",
+  raw: {
+    suspensions: {
+      classes: {
+        minor: { minutes: 2, teamShort: true, releaseOnGoal: true },
+        bench_minor: { minutes: 2, teamShort: true, releaseOnGoal: true },
+        double_minor: { minutes: 4, teamShort: true },
+        major: { minutes: 5, teamShort: true },
+        misconduct: { minutes: 10, teamShort: false, pim: 10 },
+        game_misconduct: { minutes: null, teamShort: false, pim: 20, permanent: true },
+        match: { minutes: 5, teamShort: true, pim: 25 },
+      },
+    },
+  },
+};
+/** Ice hockey penalties and a goal in the first period, by the third player on each team sheet, at `elapsed` seconds. */
+function iceEvents(c: BuildCtx) {
+  const player = (side: "home" | "away"): { by: string; person: string | undefined } => ({ by: c.lineups[side].entrantId, person: c.lineups[side].slots[2]?.personId });
+  const at = (elapsed: number) => ({ period: "P1", elapsed });
+  return {
+    penalty: (side: "home" | "away", cls: string, elapsed: number): GoldenEvent => ev("icehockey.suspension.start", { ...player(side), class: cls, at: at(elapsed) }),
+    goal: (side: "home" | "away", elapsed: number): GoldenEvent => ev("icehockey.goal", { ...player(side), at: at(elapsed) }),
   };
 }
 
@@ -919,6 +992,37 @@ export const BRANCH_STORIES: readonly BranchStory[] = [
   timeCalledWinStory("generic", 27, { resultMode: "score", allowDraws: true, timed: true }),
   timeCalledWinStory("tabletennis", 28, { timed: true }),
   timeCalledWinStory("tennis", 29, { timed: true }),
+  // IH-SU-1 (ruling 335): the ice hockey epoch bump to 4 is for which goal ends which penalty, and no recorded stream had a timed goal
+  // that reaches it (27 of the 80 recorded goals carry a time; none finds a penalty it could end). These two streams are its witnesses,
+  // hand-built with the clock of the rule book's own examples.
+  {
+    id: "icehockey.goal_at_even_strength",
+    sport: "icehockey",
+    key: "suspensions",
+    seed: BRANCH_SEED_BASE + 30,
+    config: STORED_PENALTIES,
+    what: "a goal at 4 v 4, a minor on each side from two stoppages, ends neither (IH-SU-1; IIHF Rule 16.2, Table 14 E1)",
+    reached: reachesGoalAtEvenStrength,
+    build: (c) => {
+      const { penalty, goal } = iceEvents(c);
+      const events = [ev("core.start"), penalty("away", "minor", 180), penalty("home", "minor", 210), goal("home", 270)];
+      return reachesGoalAtEvenStrength(c.recorded(events)) === null ? events : null;
+    },
+  },
+  {
+    id: "icehockey.double_minor_first_half",
+    sport: "icehockey",
+    key: "suspensions",
+    seed: BRANCH_SEED_BASE + 31,
+    config: STORED_PENALTIES,
+    what: "a goal in the first minor of a double minor ends that one, and the second starts at the goal (IH-SU-1; IIHF Table 14 A1)",
+    reached: reachesDoubleMinorFirstHalf,
+    build: (c) => {
+      const { penalty, goal } = iceEvents(c);
+      const events = [ev("core.start"), penalty("away", "double_minor", 180), goal("home", 270)];
+      return reachesDoubleMinorFirstHalf(c.recorded(events)) === null ? events : null;
+    },
+  },
 ];
 
 // ------------------------------------------------------------------------------------------------------------- driver

@@ -22,6 +22,15 @@
 //   * C8, E5: that same minor, when the goal falls in the very second it begins. A penalty entered at the goal's own time is read as one called
 //     at that whistle (S* in the table), and a goal does not end those.
 // D1 and F13 agree on who returns; the third penalty's own clock (Rule 26.1) is IH-ST-1's.
+//
+// WHERE IT DIFFERS FROM THE BOOK OUTSIDE THAT TABLE, read off the rules and not pinned here:
+//   * A double minor against TWO minors at one stoppage. The book cancels all of them (19.4). Here their lengths differ, so none cancels, and a
+//     goal by the side with the double minor ends one of the two minors.
+//   * The last five minutes and overtime (19.3). A minor or a double minor against a major at one stoppage leaves a difference that the book has
+//     served as a major. The engine runs both penalties.
+//   * A minor entered at the goal's own second does not count for its own side either, also when it began with that second and was not called at
+//     the whistle. In E3 with the goal by the other team that ends B12's minor, where the book has 4 v 4.
+//   * A goal scored in the delay before a double minor is called does not wash out one of its minors (18.2): w2e-rows.test.ts pins that one.
 import { describe, expect, it } from "vitest";
 import { foldMatch, type EventEnvelope } from "../../core/events.ts";
 import type { LineupPair } from "../../core/types.ts";
@@ -600,7 +609,8 @@ const TABLE_14: readonly Example[] = [
 
 /** Where the engine does not follow the table (see the header). The last entry is the box the book leaves after the goal. */
 const LIMITS: readonly (readonly [example: Example, book: string])[] = [
-  // The book: the half that cancels nothing is served from 3:00 by another player, and the goal ends it. A15 and B12 sit until 5:00.
+  // The book: the half that cancels nothing is served from 3:00 by another player, and the goal ends it. A15 and B12 sit until 5:00. The table
+  // gives this example no time for the goal; 4:30, the time of most of the others, is assumed.
   [["G15", "3:00 A15 2+2", "3:00 B12 2", "4:30 GOAL: A15 to 7:00, B12"], "A15 to 5:00, B12"],
   [["B1, both entered at 3:00", "3:00 A15 5", "3:00 A15 2", "4:30 GOAL: A15"], "A15, A15"],
   [["C6, both entered at 3:00", "3:00 A15 5", "3:00 A15 2", "4:00 A23 2", "4:30 GOAL: A15, A23"], "A15, A15"],

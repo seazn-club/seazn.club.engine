@@ -1050,8 +1050,9 @@ function sweepThroughPhase(state: PeriodState, leaving: string): PeriodState {
  * TIMED only, and that is what keeps this additive: a suspension with no
  * `expiresAt` was never given a duration to run out (an unstamped card, or a
  * rest-of-match class like an FIH red, which is right to keep the team short to
- * the final whistle). Every one of the eleven frozen goldens is made entirely
- * of unstamped suspensions, so none of them can be touched by this.
+ * the final whistle). The eleven golden streams recorded before game time (W4a)
+ * hold unstamped suspensions only, so none of them moved; later streams do hold
+ * stamped ones.
  */
 function sweepEndOfMatch(state: PeriodState): PeriodState {
   if (state.suspensions.length === 0) return state;
@@ -1561,12 +1562,16 @@ function applySuspensionEnd(
     // keep their rejection as a new event — those are contradictory records, not
     // a scorer the fold got ahead of. (A stored one: next paragraph.)
     if (payload.at !== undefined && alreadyRunOut(state, side, payload, payload.at)) return state;
-    // STRICT ONLY (§3.3 seam), IH-SU-1. Which goal ends which penalty changed on 2026-12-23 (`releaseForGoal`), so in a match
-    // scored before that a goal may by now have ended the penalty its scorer went on to end by hand. That release was
+    // STRICT ONLY (§3.3 seam), IH-SU-1. Which goal ends which penalty changed in engine 13.0.0 (`releaseForGoal`), so in a
+    // match scored before 13.0.0 a goal may by now have ended the penalty its scorer went on to end by hand. That release was
     // accepted when it was written; refusing it on replay would make the match unreadable with no event to void. A no-op
     // where the side was given a card it fits and one a goal can end. Not necessarily the same card: an earlier release that
     // names no class takes the next penalty in the box when a goal has taken the first, and leaves the one after it (a
-    // major, say) nothing to end. The write path refuses it as before.
+    // major, say) nothing to end.
+    //
+    // A release sent as a NEW event is still refused here. An undo is another matter: only the undo itself is new, and every
+    // release before it is replayed. So an undo that takes away the penalty a hand-made release had ended, refused before
+    // 13.0.0, is accepted when the cards that are left meet the condition below, and still refused when they do not.
     if (
       !strict &&
       state.cardLog.some((r) => answersRelease(r, side, payload)) &&
