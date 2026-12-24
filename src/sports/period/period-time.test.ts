@@ -12,15 +12,16 @@
 //    UNDER-served. With `cfg.periodSeconds` the remainder carries into P2.
 //  - BOUNDARY SWEEP. Without a sweep at `period.advance` and at full time, a
 //    penalty whose expiry passed before the whistle survives into the final
-//    state and `strengthOf`/`strengthChip` render a side short-handed at FT —
+//    state and the strength chip (`strengthChipOf`) shows a side short-handed at FT —
 //    every summary and tally over `state.suspensions` then reads wrong.
 //  - THE SWEEP NEVER THROWS `UNKNOWN_PHASE`. cfg is read LIVE from
 //    `division.config` at fold time, so renaming a period after a match was
 //    scored would make a recorded `at.period` unknown; a throwing sweep makes
 //    that fixture permanently unviewable rather than merely stale.
 //  - RELEASE-ON-GOAL is gated on BOTH the goal and the suspension carrying
-//    time. That gate is what keeps the eleven frozen goldens byte-identical:
-//    no recorded stream carries `at`, so nothing releases that did not before.
+//    time. That gate is what keeps the eleven golden streams recorded before
+//    this wave byte-identical: none of them carries `at` (later ones do), so
+//    nothing releases in them that did not before.
 import { describe, expect, it } from "vitest";
 import { z } from "zod";
 import { EngineError } from "../../core/errors.ts";

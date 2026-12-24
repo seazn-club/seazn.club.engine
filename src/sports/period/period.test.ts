@@ -508,9 +508,10 @@ describe("icehockey cascade — IIHF §220 hand-computed 3-team tie", () => {
 // A SPORT rule, not a kernel one (`PeriodPreset.overtimeSkaterAdvantage`,
 // omitted meaning off): an FIH card REDUCES the offender and nobody gains, so
 // applying this in the shared kernel would invent a rule field hockey does not
-// have. No golden corpus can witness any of this — `strength.{base,min}` has
-// exactly one production reader, `strengthChip` inside `summary()`, and every
-// recorded period stream ends `phase: "done"`, so this suite is the only
+// have. No golden corpus can witness any of this: overtime's count shows only
+// in the strength chip (`strengthChipOf`, for `summary()`), because its other
+// reader is the goal rule and the first goal of a sudden death ends the match.
+// Every recorded period stream ends `phase: "done"`, so this suite is the only
 // evidence the behaviour exists in either direction.
 describe("period kernel — overtime strength (NHL 84.4)", () => {
   // 0–0 through regulation, so the FT advance opens sudden-death OT.

@@ -40,8 +40,9 @@ export interface SuspensionClass {
    *
    * The release is gated a second time in the fold, on BOTH the goal and the
    * suspension carrying a stamp. That gate — not this flag — is what keeps the
-   * eleven frozen goldens byte-identical: no recorded stream carries `at`, so
-   * setting the flag here cannot change how any recorded goal folds.
+   * eleven golden streams recorded before game time byte-identical: none of them
+   * carries `at` (later streams do), so setting the flag here cannot change how
+   * any goal in them folds.
    */
   releaseOnGoal?: boolean;
 }
@@ -249,26 +250,6 @@ export function overtimeStrengthOf(
   const opponent: SuspSide = side === "home" ? "away" : "home";
   const gain = Math.max(0, shortCount(active, opponent) - shortCount(active, side));
   return Math.min(base, skaters + gain);
-}
-
-/**
- * The strength chip while overtime strength is side-relative.
- *
- * Null when NO team-short suspension is running, which is the same claim
- * regulation makes with "both sides are at base" — but it cannot be said
- * that way here, because two coincidental penalties leave both sides at
- * `skaters` while the scoresheet is very much not at even strength. Hiding that
- * would drop information regulation shows (coincidental minors print `4v4`).
- */
-export function overtimeStrengthChip(
-  active: readonly ActiveSuspension[],
-  skaters: number,
-  base: number,
-): string | null {
-  if (!active.some((s) => s.teamShort)) return null;
-  const home = overtimeStrengthOf(active, "home", skaters, base);
-  const away = overtimeStrengthOf(active, "away", skaters, base);
-  return `${home}v${away}`;
 }
 
 /** FIH progressive escalation (v6/01 §3): persons already carrying a green
